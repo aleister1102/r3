@@ -179,6 +179,8 @@ export interface PersistedConfig {
   archiveTtlDays?: number;
   projectGrouping?: "remote" | "manual";
   projectMappings?: Record<string, string>;
+  // Language-server command per language (empty string disables it).
+  lsp?: Record<string, string>;
 }
 
 // $XDG_CONFIG_HOME/r3 (default ~/.config/r3): the home for config.json. Separate
@@ -236,6 +238,13 @@ function sanitizeConfig(o: Record<string, unknown>): PersistedConfig {
     Object.values(o.projectMappings).every((id) => typeof id === "string")
   )
     out.projectMappings = o.projectMappings as Record<string, string>;
+  if (
+    o.lsp &&
+    typeof o.lsp === "object" &&
+    !Array.isArray(o.lsp) &&
+    Object.values(o.lsp).every((c) => typeof c === "string")
+  )
+    out.lsp = o.lsp as Record<string, string>;
   return out;
 }
 

@@ -7,9 +7,11 @@ import {
   useGutterDrag,
 } from "../gutter.ts";
 import { type Region, regionAt } from "../highlights.ts";
+import type { LspFile } from "../lsp.ts";
 import type { DiffSide, RenderedFileLine } from "../types.ts";
 import { cn, useHtml } from "../ui.tsx";
 import { fileScrollKey, VirtualLines } from "../virtual.tsx";
+import { CodeNav, type CodeNavOpen } from "./CodeNav.tsx";
 
 // Stable primitive props keep gutter drags from rendering unaffected rows.
 const LineRow = memo(function LineRow({
@@ -73,12 +75,14 @@ export function SourceCode({
   onPickLines,
   regions,
   scrollKey,
+  nav,
 }: {
   data: { lines: RenderedFileLine[] };
   path: string;
   onPickLines: (side: DiffSide, lineStart: number, lineEnd: number, quote: string) => void;
   regions: Region[];
   scrollKey?: string;
+  nav?: { file: LspFile; onOpen: CodeNavOpen };
 }) {
   const g = useGutterDrag({
     textForLine: (_side, n) => data.lines[n - 1]?.text ?? null,
@@ -89,31 +93,40 @@ export function SourceCode({
     () => (regions.length === 0 ? regions : regions.filter((r) => r.file === path)),
     [regions, path],
   );
+  // One horizontal scrollbar per file: rows share a max-content wrapper (so it
+  // grows to the widest MOUNTED line) and each row is min-w-full (so short rows
+  // span the full scroll width). VirtualLines mounts only the on-screen window;
+  // a files review's lines are contiguous from 1, so index === lineNo - 1 (the
+  // default resolveIndex) drives scroll-to-line. See DiffView for the same.
+  const lines = (
+    <VirtualLines
+      className="min-w-max"
+      count={data.lines.length}
+      itemKey={(i) => data.lines[i].lineNo}
+      scrollKey={scrollKey ?? fileScrollKey(null, path)}
+      renderRow={(i) => {
+        const ln = data.lines[i];
+        return (
+          <LineRow
+            ln={ln}
+            selected={inSelection(sel, "new", ln.lineNo)}
+            onDown={g.onDown}
+            onEnter={g.onEnter}
+            fbId={regionAt(fileRegions, ln.lineNo, "new")?.id}
+          />
+        );
+      }}
+    />
+  );
   return (
     <div className="shiki-surface overflow-x-auto">
-      {/* One horizontal scrollbar per file: rows share a max-content wrapper (so it
-          grows to the widest MOUNTED line) and each row is min-w-full (so short rows
-          span the full scroll width). VirtualLines mounts only the on-screen window;
-          a files review's lines are contiguous from 1, so index === lineNo - 1 (the
-          default resolveIndex) drives scroll-to-line. See DiffView for the same. */}
-      <VirtualLines
-        className="min-w-max"
-        count={data.lines.length}
-        itemKey={(i) => data.lines[i].lineNo}
-        scrollKey={scrollKey ?? fileScrollKey(null, path)}
-        renderRow={(i) => {
-          const ln = data.lines[i];
-          return (
-            <LineRow
-              ln={ln}
-              selected={inSelection(sel, "new", ln.lineNo)}
-              onDown={g.onDown}
-              onEnter={g.onEnter}
-              fbId={regionAt(fileRegions, ln.lineNo, "new")?.id}
-            />
-          );
-        }}
-      />
+      {nav ? (
+        <CodeNav file={nav.file} lines={data.lines} onOpen={nav.onOpen}>
+          {lines}
+        </CodeNav>
+      ) : (
+        lines
+      )}
     </div>
   );
 }

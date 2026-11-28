@@ -18,6 +18,7 @@ export interface ArtifactServerOptions {
   authentication: ArtifactAuthPolicy;
   bind: string;
   port: number;
+  lsp?: Record<string, string>;
 }
 
 // The runtime owns the application listener, including scoped preview dispatch.
@@ -40,7 +41,7 @@ export function startArtifactServer(options: ArtifactServerOptions) {
       ...options.authentication,
       peerAddress: (request: Request) => addresses.get(request) ?? null,
     };
-    api = createArtifactApi(options.storage, policy, { previews });
+    api = createArtifactApi(options.storage, policy, { previews, lsp: options.lsp });
     const application = api;
     const assets = createApplicationResponse(options.assets, application.bootstrap);
     const server = Bun.serve({
@@ -113,7 +114,7 @@ export function startArtifactServer(options: ArtifactServerOptions) {
       async stop() {
         if (stopped) return;
         stopped = true;
-        application.close();
+        await application.close();
         previews.close();
         const draining = server.stop();
         let timer: ReturnType<typeof setTimeout>;
@@ -128,7 +129,7 @@ export function startArtifactServer(options: ArtifactServerOptions) {
       },
     };
   } catch (error) {
-    api?.close();
+    void api?.close();
     previews.close();
     throw error;
   }

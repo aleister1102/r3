@@ -786,6 +786,16 @@ function Workspace({
     },
     [changeView, detail.kind, fileMode],
   );
+  const navigateTo = useCallback(
+    (path: string, line: number) => {
+      changeView({ path, representation: "source" });
+      setActivePath(path);
+      const nonce = ++jumpNonce.current;
+      setJump({ path, start: line, end: line, side: "new", nonce });
+      setFold({ mode: "unfold", path, nonce });
+    },
+    [changeView],
+  );
   const canonicalJump = useMemo(
     () =>
       jump
@@ -1224,6 +1234,7 @@ function Workspace({
                                 onPickLines={(side, start, end, quote) =>
                                   pickLines(file.path, side, start, end, quote)
                                 }
+                                onNavigate={navigateTo}
                                 preview={() =>
                                   renderPreview({
                                     detail,

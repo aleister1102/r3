@@ -86,6 +86,7 @@ export async function startArtifactDaemon(): Promise<void> {
         publicUrl: normalizeBackendUrl(PUBLIC_URL),
         trustedProxies: new Set(readConfig().trustedProxies ?? []),
       },
+      lsp: readConfig().lsp,
     });
     bootstrap = startLocalBootstrap({
       socket: bootstrapSocket,

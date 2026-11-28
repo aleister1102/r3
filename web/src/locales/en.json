@@ -740,6 +740,15 @@
     "copy": "Copy {{suffix}}",
     "couldNotCopy": "Could not copy"
   },
+  "codeNav": {
+    "close": "Close",
+    "definition": "Definition",
+    "references": "References",
+    "outline": "Outline",
+    "loading": "Loading…",
+    "noResults": "No results.",
+    "noHover": "No documentation."
+  },
   "file": {
     "downloadFile": "Download file",
     "download": "Download {{filename}}",

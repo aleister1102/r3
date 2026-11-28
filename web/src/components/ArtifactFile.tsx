@@ -10,10 +10,12 @@ import { useArtifactClient } from "../artifact-ui-context.tsx";
 import type { DraftAttachment } from "../attachment-drafts.ts";
 import type { Region } from "../highlights.ts";
 import { useTranslation } from "../i18n.ts";
+import { useLspAvailable } from "../lsp.ts";
 
 import type { DiffSide } from "../types.ts";
 import { cn, StrokeIcon } from "../ui.tsx";
 import { ArtifactMedia } from "./ArtifactMedia.tsx";
+import { OutlineButton } from "./CodeNav.tsx";
 import { FileCard, type FoldSignal } from "./FileCard.tsx";
 import { MediaViewport } from "./MediaViewport.tsx";
 import { RepresentationToggle } from "./RepresentationToggle.tsx";
@@ -41,6 +43,7 @@ export const ArtifactFile = memo(function ArtifactFile({
   onHydrated,
   regions,
   onPickLines,
+  onNavigate,
   preview,
 }: {
   artifactId: string;
@@ -62,6 +65,7 @@ export const ArtifactFile = memo(function ArtifactFile({
   onHydrated: (ready: boolean) => void;
   regions: Region[];
   onPickLines: (side: DiffSide, start: number, end: number, quote: string) => void;
+  onNavigate: (path: string, line: number) => void;
   preview: () => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -98,6 +102,8 @@ export const ArtifactFile = memo(function ArtifactFile({
     onHydrated,
   ]);
   const downloadUrl = artifactApi.downloadUrl(artifactId, versionSeq, file.path);
+  const lspFile = { artifact: artifactId, seq: versionSeq, path: file.path };
+  const navigable = useLspAvailable(lspFile, active && open && !rendered);
   return (
     <FileCard
       path={file.path}
@@ -131,7 +137,12 @@ export const ArtifactFile = memo(function ArtifactFile({
             className="flex min-h-8 flex-wrap items-center justify-end gap-1"
           />
         ) : (
-          canRender && <RepresentationToggle value={representation} onChange={onRepresentation} />
+          <>
+            {navigable && !rendered && <OutlineButton file={lspFile} onOpen={onNavigate} />}
+            {canRender && (
+              <RepresentationToggle value={representation} onChange={onRepresentation} />
+            )}
+          </>
         ))
       }
     >
@@ -175,6 +186,7 @@ export const ArtifactFile = memo(function ArtifactFile({
             path={file.path}
             regions={regions}
             onPickLines={onPickLines}
+            nav={navigable ? { file: lspFile, onOpen: onNavigate } : undefined}
           />
         ) : (
           <div className="space-y-2 p-3">

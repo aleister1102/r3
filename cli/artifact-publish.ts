@@ -66,6 +66,12 @@ async function capture(
   return { kind, files };
 }
 
+// sourceDir lets the daemon run language servers against the publisher's checkout.
+function provenance(remoteUrl?: string, sourceDir?: string) {
+  const out = { ...(remoteUrl && { remoteUrl }), ...(sourceDir && { sourceDir }) };
+  return Object.keys(out).length ? out : undefined;
+}
+
 export async function publishArtifactCommand(
   command: "create" | "publish",
   args: ArtifactArgs,
@@ -101,7 +107,10 @@ export async function publishArtifactCommand(
     publicationKey: args.value("key") ?? randomUUID(),
     label: await ctx.text(labelFlag),
     summary: await ctx.text("summary"),
-    provenance: detected.remote ? { remoteUrl: detected.remote.url } : undefined,
+    provenance: provenance(
+      detected.remote?.url,
+      kind !== "diff" && args.has("dir") ? resolve(ctx.cwd, args.require("dir")) : undefined,
+    ),
     content: await capture(args, kind, ctx),
   };
   if (!current && publication.expectedSeq !== 0)

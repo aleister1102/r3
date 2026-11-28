@@ -740,6 +740,15 @@
     "copy": "复制 {{suffix}}",
     "couldNotCopy": "无法复制"
   },
+  "codeNav": {
+    "close": "关闭",
+    "definition": "定义",
+    "references": "引用",
+    "outline": "大纲",
+    "loading": "加载中…",
+    "noResults": "没有结果。",
+    "noHover": "没有文档。"
+  },
   "file": {
     "downloadFile": "下载文件",
     "download": "下载 {{filename}}",

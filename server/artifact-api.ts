@@ -19,6 +19,7 @@ import {
 import { ArtifactCollaboration } from "./artifact-collaboration.ts";
 import { installArtifactConversations } from "./artifact-conversation-api.ts";
 import { artifactJson, artifactJsonResponse } from "./artifact-http.ts";
+import { installArtifactLsp } from "./artifact-lsp.ts";
 import { artifactResourceResponse } from "./artifact-resources.ts";
 import { parseArtifactSearch } from "./artifact-search.ts";
 import { artifactSourceResponse } from "./artifact-source.ts";
@@ -28,6 +29,7 @@ import { ArtifactError, requireArtifactPath, requireSequence } from "./artifact-
 import { installAssetRelay } from "./asset-relay.ts";
 import { COOKIE_NAME } from "./auth.ts";
 import { listThemes, themeStyle } from "./highlight.ts";
+import { LspManager } from "./lsp.ts";
 import { renderStoredPatch, storedPatchContext } from "./patch-content.ts";
 import type { PreviewHost } from "./preview-host.ts";
 import { WorkerConnections } from "./worker-connections.ts";
@@ -54,7 +56,7 @@ export function artifactSequence(value: string | undefined): number {
 export function createArtifactApi(
   storage: ArtifactStorage,
   policy: ArtifactAuthPolicy,
-  options: { previews?: PreviewHost } = {},
+  options: { previews?: PreviewHost; lsp?: Record<string, string> } = {},
 ) {
   const app = new Hono();
   const { artifacts } = storage;
@@ -400,6 +402,8 @@ export function createArtifactApi(
     return c.json({ ok: true });
   });
   installAssetRelay(app, artifacts);
+  const lsp = new LspManager(options.lsp);
+  installArtifactLsp(app, artifacts, lsp);
   const conversations = installArtifactConversations(app, storage, collaboration, detail, policy);
   return {
     app,
@@ -410,6 +414,7 @@ export function createArtifactApi(
       workers.close();
       conversations.close();
       updates.close();
+      return lsp.close();
     },
   };
 }
