@@ -43,6 +43,11 @@ export function requireSequence(value: unknown, allowZero = false): number {
   return value;
 }
 
+export function artifactSequence(value: string | undefined): number {
+  if (!value || !/^[1-9]\d*$/.test(value)) throw new ArtifactError("Invalid version sequence");
+  return requireSequence(Number(value));
+}
+
 export function requireActor(value: unknown): ArtifactActor {
   const actor = requireObject(value, "actor");
   if (actor.role === "human" && actor.sessionId === null) {

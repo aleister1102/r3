@@ -290,7 +290,7 @@ r3 create --kind files --ref HEAD --file docs/plan.md --file src
 r3 publish <id> --dir . --file docs/plan.md --file src
 \`\`\`
 
-\`--ref\` has no special \`STAGED\` value. Directory capture reads working-tree bytes, including any unstaged changes; it does not promise an exact index snapshot.
+Publishing files with \`--dir\` or \`--ref\` records the source folder (the directory, or the current directory for \`--ref\`); when the server runs on the same machine and a file is unchanged on disk, the browser offers language-server go-to-definition, references, hover, and outline for TypeScript, Python, and Markdown source. \`--ref\` has no special \`STAGED\` value. Directory capture reads working-tree bytes, including any unstaged changes; it does not promise an exact index snapshot.
 
 Directory capture includes hidden files. Prepare the intended publication directory or select explicit relative paths. Materialize symlinks into ordinary files before capture; symlinks and special files are rejected. Publish stable content: capture fails if files or membership change during the read.
 
@@ -554,7 +554,7 @@ Login tokens expire after \`authTokenIdleDays\` of inactivity (default 14). Succ
 
 ## Configuration
 
-\`r3 config show|get|set|unset\` edits the local config, even when \`R3_URL\` selects a remote backend. Settings take effect after a server restart. Names: \`backendUrl\`, \`bind\`, \`port\`, \`publicUrl\`, \`allowedHosts\`, \`requireLogin\`, \`authTokenIdleDays\` (positive integer), \`disableLoginNotice\` (true hides the browser's one-time no-login notice), \`trustedProxies\` (comma-separated immediate proxy IP addresses), \`archiveTtlDays\` (1..36500; default 30), \`projectGrouping\` (\`remote\`|\`manual\`), and \`projectMappings\` (JSON remote-URL to project-ID map). Environment overrides: \`R3_AUTH_TOKEN_IDLE_DAYS\`, \`R3_PROJECT_GROUPING\`, \`R3_DISABLE_LOGIN_NOTICE\`.
+\`r3 config show|get|set|unset\` edits the local config, even when \`R3_URL\` selects a remote backend. Settings take effect after a server restart. Names: \`backendUrl\`, \`bind\`, \`port\`, \`publicUrl\`, \`allowedHosts\`, \`requireLogin\`, \`authTokenIdleDays\` (positive integer), \`disableLoginNotice\` (true hides the browser's one-time no-login notice), \`trustedProxies\` (comma-separated immediate proxy IP addresses), \`archiveTtlDays\` (1..36500; default 30), \`projectGrouping\` (\`remote\`|\`manual\`), and \`projectMappings\` (JSON remote-URL to project-ID map), and \`lsp\` (JSON language-to-command map for code navigation, e.g. \`{"python":"ty server"}\`; an empty command disables that language; defaults: tsgo, ty, marksman). Environment overrides: \`R3_AUTH_TOKEN_IDLE_DAYS\`, \`R3_PROJECT_GROUPING\`, \`R3_DISABLE_LOGIN_NOTICE\`.
 
 The CLI detects origin's fetch URL (then upstream or the sole remote), removes credentials, and sends it for project grouping; ambiguous remotes stay ungrouped. An explicit project wins over remote inference, mappings can group aliases under an existing ID, and later versions keep their artifact's project.
 

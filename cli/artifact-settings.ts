@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import {
   configurationExposed,
+  isStringRecord,
   LOGIN_EXPOSURE_ERROR,
   type PersistedConfig,
   parseBoolFlag,
@@ -27,6 +28,7 @@ const NAMES = [
   "archiveTtlDays",
   "projectGrouping",
   "projectMappings",
+  "lsp",
 ] as const;
 export function configCommand(argv: string[]): void {
   const [command = "show", key, raw] = argv;
@@ -179,6 +181,20 @@ export function configCommand(argv: string[]): void {
         if (disabled === null)
           throw new ArtifactCommandError("disableLoginNotice expects 1/0 or true/false");
         next.disableLoginNotice = disabled;
+        break;
+      }
+      case "lsp": {
+        let commands: unknown;
+        try {
+          commands = JSON.parse(value);
+        } catch {
+          commands = null;
+        }
+        if (!isStringRecord(commands))
+          throw new ArtifactCommandError(
+            'lsp expects a JSON object of language to command, e.g. {"python":"ty server"}; "" disables a language',
+          );
+        next.lsp = commands;
         break;
       }
     }

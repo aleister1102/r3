@@ -2,9 +2,15 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Hono } from "hono";
-import { ArtifactError, requireArtifactPath } from "./artifact-validation.ts";
+import { lspLanguage } from "../shared/lsp.ts";
+import {
+  ArtifactError,
+  artifactSequence,
+  requireArtifactPath,
+  requireSequence,
+} from "./artifact-validation.ts";
 import type { ArtifactStore } from "./artifacts.ts";
-import { type LspLocation, type LspManager, lspLanguage } from "./lsp.ts";
+import type { LspLocation, LspManager } from "./lsp.ts";
 
 // Navigation needs the publisher's source directory (version provenance.sourceDir,
 // recorded by `r3 publish --dir`) and a disk file byte-identical to the published one,
@@ -28,16 +34,10 @@ async function target(store: ArtifactStore, id: string, seq: number, path: strin
   }
 }
 
-const integer = (value: string | undefined, name: string) => {
-  if (!/^\d+$/.test(value ?? "") || !Number.isSafeInteger(Number(value)))
-    throw new ArtifactError(`${name} must be a non-negative integer`);
-  return Number(value);
-};
-
 export function installArtifactLsp(app: Hono, store: ArtifactStore, lsp: LspManager) {
   const resolve = async (c: { req: { query(name: string): string | undefined } }) => {
     const id = c.req.query("artifact") ?? "";
-    const seq = integer(c.req.query("seq"), "seq");
+    const seq = artifactSequence(c.req.query("seq"));
     return { id, seq, ...(await target(store, id, seq, requireArtifactPath(c.req.query("path")))) };
   };
   const place = (root: string, files: Set<string>, loc: LspLocation) => {
@@ -71,8 +71,8 @@ export function installArtifactLsp(app: Hono, store: ArtifactStore, lsp: LspMana
     app.get(`/api/lsp/${op}`, async (c) => {
       const { id, seq, t, reason } = await resolve(c);
       if (!t) throw new ArtifactError(`Code navigation unavailable: ${reason}`, 404);
-      const line = integer(c.req.query("line"), "line") - 1;
-      const character = integer(c.req.query("character"), "character");
+      const line = requireSequence(Number(c.req.query("line") ?? Number.NaN)) - 1;
+      const character = requireSequence(Number(c.req.query("character") ?? Number.NaN), true);
       if (op === "hover") return c.json(await lsp.hover(t, line, character));
       const files = new Set(store.files(id, seq).map((f) => f.path));
       const found = await lsp[op](t, line, character);

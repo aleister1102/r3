@@ -66,7 +66,7 @@ async function capture(
   return { kind, files };
 }
 
-// sourceDir lets the daemon run language servers against the publisher's checkout.
+// sourceDir lets the daemon run language servers against the publisher's checkout; --ref paths are cwd-relative.
 function provenance(remoteUrl?: string, sourceDir?: string) {
   const out = { ...(remoteUrl && { remoteUrl }), ...(sourceDir && { sourceDir }) };
   return Object.keys(out).length ? out : undefined;
@@ -109,7 +109,11 @@ export async function publishArtifactCommand(
     summary: await ctx.text("summary"),
     provenance: provenance(
       detected.remote?.url,
-      kind !== "diff" && args.has("dir") ? resolve(ctx.cwd, args.require("dir")) : undefined,
+      kind === "diff"
+        ? undefined
+        : args.has("dir")
+          ? resolve(ctx.cwd, args.require("dir"))
+          : ctx.cwd,
     ),
     content: await capture(args, kind, ctx),
   };

@@ -25,7 +25,7 @@ import { parseArtifactSearch } from "./artifact-search.ts";
 import { artifactSourceResponse } from "./artifact-source.ts";
 import type { ArtifactStorage } from "./artifact-storage.ts";
 import { ArtifactUpdates } from "./artifact-updates.ts";
-import { ArtifactError, requireArtifactPath, requireSequence } from "./artifact-validation.ts";
+import { ArtifactError, artifactSequence, requireArtifactPath } from "./artifact-validation.ts";
 import { installAssetRelay } from "./asset-relay.ts";
 import { COOKIE_NAME } from "./auth.ts";
 import { listThemes, themeStyle } from "./highlight.ts";
@@ -44,11 +44,6 @@ export function artifactDetail(storage: ArtifactStorage, id: string): ArtifactDe
   };
   detail.agentLabels = storage.artifacts.sessionLabels(artifactAgentIds(detail));
   return detail;
-}
-
-export function artifactSequence(value: string | undefined): number {
-  if (!value || !/^[1-9]\d*$/.test(value)) throw new ArtifactError("Invalid version sequence");
-  return requireSequence(Number(value));
 }
 
 // No import opens a store, resolves a repo, or discovers a daemon. The same API

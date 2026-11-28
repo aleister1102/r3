@@ -116,6 +116,47 @@ test("archive TTL persists independently and rejects unsafe values", async () =>
   }
 });
 
+test("lsp config round-trips a language-to-command map and rejects other shapes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "r3-lsp-config-"));
+  const run = async (...args: string[]) => {
+    const child = Bun.spawn(
+      [process.execPath, join(import.meta.dir, "index.ts"), "config", ...args],
+      {
+        env: {
+          ...process.env,
+          XDG_CONFIG_HOME: join(root, "config"),
+          XDG_STATE_HOME: join(root, "state"),
+          XDG_RUNTIME_DIR: join(root, "runtime"),
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [output, error, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    return { output, error, code };
+  };
+  try {
+    expect((await run("set", "lsp", '{"python":"ty server","markdown":""}')).code).toBe(0);
+    expect(JSON.parse((await run("get", "lsp")).output)).toEqual({
+      python: "ty server",
+      markdown: "",
+    });
+    for (const invalid of ["[1]", '{"python":1}', "nope"]) {
+      const result = await run("set", "lsp", invalid);
+      expect(result.code).toBe(1);
+      expect(result.error).toContain("lsp expects a JSON object");
+    }
+    expect((await run("unset", "lsp")).code).toBe(0);
+    expect(JSON.parse((await run("show")).output)).toEqual({});
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("config set refuses to overwrite a config.json it cannot read", async () => {
   const root = await mkdtemp(join(tmpdir(), "r3-unreadable-config-"));
   const configHome = join(root, "config");

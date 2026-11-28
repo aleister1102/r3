@@ -216,6 +216,8 @@ export const artifactApi = {
   renewPreview: (id: string) =>
     client().json<ArtifactPreviewContext>("PATCH", `/api/previews/${encodeURIComponent(id)}`),
   revokePreview: (id: string) => client().json("DELETE", `/api/previews/${encodeURIComponent(id)}`),
+  lsp: <T>(op: string, params: Record<string, string | number>) =>
+    client().json<T>("GET", `/api/lsp/${op}${query(params)}`),
 };
 
 async function* readArtifactEvents(

@@ -111,6 +111,7 @@ async function messageOperation(
   };
 }
 export const artifactApi: typeof productionApi = {
+  lsp: async () => fail("Code navigation is unavailable in the demo", 404),
   stat: async (window = "daily") => copy(demoUsage(demo.state, window, now())),
   gc: async (input) => {
     const result = demoGcPreview(demo.state, input, now());

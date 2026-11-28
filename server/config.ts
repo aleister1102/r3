@@ -194,6 +194,15 @@ export function configPath(): string {
   return join(configDir(), "config.json");
 }
 
+export function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value).every((item) => typeof item === "string")
+  );
+}
+
 // Keep only correctly-typed fields. config.json is hand-editable, so a wrong-typed
 // value must fail SAFE — dropped, so the setting falls to env/derived default —
 // rather than corrupt security state: a bare-string `allowedHosts` would otherwise
@@ -231,20 +240,8 @@ function sanitizeConfig(o: Record<string, unknown>): PersistedConfig {
     out.archiveTtlDays = o.archiveTtlDays;
   if (o.projectGrouping === "remote" || o.projectGrouping === "manual")
     out.projectGrouping = o.projectGrouping;
-  if (
-    o.projectMappings &&
-    typeof o.projectMappings === "object" &&
-    !Array.isArray(o.projectMappings) &&
-    Object.values(o.projectMappings).every((id) => typeof id === "string")
-  )
-    out.projectMappings = o.projectMappings as Record<string, string>;
-  if (
-    o.lsp &&
-    typeof o.lsp === "object" &&
-    !Array.isArray(o.lsp) &&
-    Object.values(o.lsp).every((c) => typeof c === "string")
-  )
-    out.lsp = o.lsp as Record<string, string>;
+  if (isStringRecord(o.projectMappings)) out.projectMappings = o.projectMappings;
+  if (isStringRecord(o.lsp)) out.lsp = o.lsp;
   return out;
 }
 

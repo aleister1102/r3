@@ -9,17 +9,18 @@ To inspect current settings, run `r3 config show` in your terminal.
 
 ## Key configuration settings
 
-| Setting | What it controls |
-| --- | --- |
-| `backendUrl` | The backend endpoint your CLI and agent connect to. |
-| `publicUrl` | The server's public browser address; an external hostname requires login. |
-| `allowedHosts` | Additional accepted hostnames; any external hostname requires login. |
-| `trustedProxies` | Proxy connection IPs trusted to supply the client address; configuring a proxy requires login. |
-| `requireLogin` | `true` requires browser and API authentication on a loopback-only server. Exposed servers always require it, and `false` is refused there. |
-| `disableLoginNotice` | `true` hides the browser's one-time notice that a loopback server runs without login (Default: `false`). |
-| `archiveTtlDays` | Minimum age before an archived artifact qualifies for cleanup (Default: 30 days). |
-| `authTokenIdleDays` | Inactivity window before a browser login token expires (Default: 14 days). |
-| `projectGrouping` | Automatic Git remote detection (`remote`) or explicit project assignment (`manual`). |
+| Setting              | What it controls                                                                                                                                                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backendUrl`         | The backend endpoint your CLI and agent connect to.                                                                                                                                                                                                                                                                                                           |
+| `publicUrl`          | The server's public browser address; an external hostname requires login.                                                                                                                                                                                                                                                                                     |
+| `allowedHosts`       | Additional accepted hostnames; any external hostname requires login.                                                                                                                                                                                                                                                                                          |
+| `trustedProxies`     | Proxy connection IPs trusted to supply the client address; configuring a proxy requires login.                                                                                                                                                                                                                                                                |
+| `requireLogin`       | `true` requires browser and API authentication on a loopback-only server. Exposed servers always require it, and `false` is refused there.                                                                                                                                                                                                                    |
+| `disableLoginNotice` | `true` hides the browser's one-time notice that a loopback server runs without login (Default: `false`).                                                                                                                                                                                                                                                      |
+| `archiveTtlDays`     | Minimum age before an archived artifact qualifies for cleanup (Default: 30 days).                                                                                                                                                                                                                                                                             |
+| `authTokenIdleDays`  | Inactivity window before a browser login token expires (Default: 14 days).                                                                                                                                                                                                                                                                                    |
+| `projectGrouping`    | Automatic Git remote detection (`remote`) or explicit project assignment (`manual`).                                                                                                                                                                                                                                                                          |
+| `lsp`                | JSON map of language (`typescript`, `python`, `markdown`) to language-server command for code navigation; an empty string disables a language (Defaults: `tsgo --lsp --stdio`, `ty server`, `marksman server`). Navigation applies to artifacts published with `--dir` or `--ref` from a checkout on the server machine, while the files on disk still match. |
 
 Server-level changes must be executed **on the host machine** and applied by running `r3 server restart`. (Updating `backendUrl` in the CLI takes effect immediately).
 

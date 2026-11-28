@@ -1,48 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArtifactClient } from "../../shared/artifact-client.ts";
-import { TOKEN } from "./api.ts";
-import { applicationFetch } from "./application-fetch.ts";
-import { hrefFor } from "./router.ts";
+import { type LspFile, type LspPlace, type LspSymbol, lspLanguage } from "../../shared/lsp.ts";
+import { artifactApi } from "./artifact-api.ts";
 
-export interface LspPlace {
-  path: string;
-  line: number;
-  character: number;
-  inArtifact: boolean;
-}
-export interface LspSymbol {
-  name: string;
-  kind: number;
-  line: number;
-  depth: number;
-}
+export type { LspFile, LspPlace, LspSymbol };
 
-// Mirrors the extensions the daemon maps to a language server.
-const SUPPORTED = /\.(?:[cm]?[jt]sx?|pyi?|md|markdown)$/i;
-export const lspSupported = (path: string) => SUPPORTED.test(path);
-
-const get = <T>(op: string, params: Record<string, string | number>) =>
-  new ArtifactClient({
-    url: `${location.origin}${hrefFor("/")}`,
-    token: TOKEN,
-    fetch: applicationFetch,
-  }).json<T>("GET", `/api/lsp/${op}?${new URLSearchParams(params as Record<string, string>)}`);
-
-export interface LspFile {
-  artifact: string;
-  seq: number;
-  path: string;
-}
+const at = (f: LspFile, line: number, character: number) => ({ ...f, line, character });
 export const lspApi = {
   status: (f: LspFile) =>
-    get<{ navigation?: { available: boolean; reason?: string } }>("status", { ...f }),
+    artifactApi.lsp<{ navigation?: { available: boolean; reason?: string } }>("status", { ...f }),
   definition: (f: LspFile, line: number, character: number) =>
-    get<{ locations: LspPlace[] }>("definition", { ...f, line, character }),
+    artifactApi.lsp<{ locations: LspPlace[] }>("definition", at(f, line, character)),
   references: (f: LspFile, line: number, character: number) =>
-    get<{ locations: LspPlace[] }>("references", { ...f, line, character }),
+    artifactApi.lsp<{ locations: LspPlace[] }>("references", at(f, line, character)),
   hover: (f: LspFile, line: number, character: number) =>
-    get<{ text: string }>("hover", { ...f, line, character }),
-  symbols: (f: LspFile) => get<{ symbols: LspSymbol[] }>("symbols", { ...f }),
+    artifactApi.lsp<{ text: string }>("hover", at(f, line, character)),
+  symbols: (f: LspFile) => artifactApi.lsp<{ symbols: LspSymbol[] }>("symbols", { ...f }),
 };
 
 // True when the daemon has a source directory for this file; false hides every
@@ -52,7 +24,7 @@ export function useLspAvailable(file: LspFile, enabled: boolean) {
   const query = useQuery({
     queryKey: ["lsp-status", artifact, seq, path],
     queryFn: () => lspApi.status({ artifact, seq, path }),
-    enabled: enabled && lspSupported(path),
+    enabled: enabled && lspLanguage(path) !== null,
     staleTime: 30_000,
     retry: false,
   });

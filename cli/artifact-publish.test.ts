@@ -87,3 +87,43 @@ test("publication validates capture before create and preserves recovery identit
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("--ref publication records the working directory as the source folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "r3-publish-ref-"));
+  const bodies: { provenance?: { sourceDir?: string } }[] = [];
+  const client = new ArtifactClient({
+    url: "http://localhost",
+    fetch: async (request) => {
+      bodies.push(await request.json());
+      return Response.json({
+        id: "artifact_created",
+        kind: "files",
+        url: "http://localhost/a",
+        seq: 1,
+      });
+    },
+  });
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", "-c", "user.email=a@b", "-c", "user.name=n", ...args], { cwd: root });
+  try {
+    await writeFile(join(root, "a.ts"), "export const a = 1;\n");
+    git("init", "-q");
+    git("add", "a.ts");
+    git("commit", "-qm", "init");
+    await publishArtifactCommand(
+      "create",
+      new ArtifactArgs(["--kind", "files", "--ref", "HEAD", "--file", "a.ts"]),
+      {
+        client,
+        actor: { role: "human", sessionId: null },
+        cwd: root,
+        stdin: async () => "",
+        text: async () => undefined,
+        error: () => {},
+      },
+    );
+    expect(bodies.at(-1)?.provenance?.sourceDir).toBe(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

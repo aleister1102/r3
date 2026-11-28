@@ -3,6 +3,7 @@
 // Content-Length framer lives here.
 
 import { pathToFileURL } from "node:url";
+import type { LspSymbol } from "../shared/lsp.ts";
 import { ArtifactError } from "./artifact-validation.ts";
 
 export const LSP_DEFAULTS: Record<string, string> = {
@@ -11,32 +12,11 @@ export const LSP_DEFAULTS: Record<string, string> = {
   markdown: "marksman server",
 };
 
-const BY_EXTENSION: Record<string, [language: string, languageId: string]> = {
-  ts: ["typescript", "typescript"],
-  mts: ["typescript", "typescript"],
-  cts: ["typescript", "typescript"],
-  tsx: ["typescript", "typescriptreact"],
-  js: ["typescript", "javascript"],
-  mjs: ["typescript", "javascript"],
-  cjs: ["typescript", "javascript"],
-  jsx: ["typescript", "javascriptreact"],
-  py: ["python", "python"],
-  pyi: ["python", "python"],
-  md: ["markdown", "markdown"],
-  markdown: ["markdown", "markdown"],
-};
-
-export function lspLanguage(path: string): { language: string; languageId: string } | null {
-  const hit = BY_EXTENSION[path.split(".").at(-1)?.toLowerCase() ?? ""];
-  return hit ? { language: hit[0], languageId: hit[1] } : null;
-}
-
 export function frame(message: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(message));
   return Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`), body]);
 }
 
-// Incremental decoder: feed raw chunks, get every complete message so far.
 export class FrameParser {
   private buffer = Buffer.alloc(0);
   push(chunk: Uint8Array): unknown[] {
@@ -168,11 +148,13 @@ export interface LspLocation {
   line: number;
   character: number;
 }
-export interface LspSymbol {
-  name: string;
-  kind: number;
-  line: number;
-  depth: number;
+// A file on disk to query: which server, its workspace root, and the text to sync.
+export interface LspTarget {
+  language: string;
+  languageId: string;
+  root: string;
+  absPath: string;
+  text: string;
 }
 
 const MAX_RESTARTS = 3;
@@ -272,7 +254,7 @@ export class LspManager {
   }
 
   private async call(
-    t: { language: string; languageId: string; root: string; absPath: string; text: string },
+    t: LspTarget,
     method: string,
     extra: Record<string, unknown>,
   ): Promise<unknown> {
@@ -299,13 +281,13 @@ export class LspManager {
     }
   }
 
-  async definition(t: Parameters<LspManager["call"]>[0], line: number, character: number) {
+  async definition(t: LspTarget, line: number, character: number) {
     return locations(
       await this.call(t, "textDocument/definition", { position: { line, character } }),
     );
   }
 
-  async references(t: Parameters<LspManager["call"]>[0], line: number, character: number) {
+  async references(t: LspTarget, line: number, character: number) {
     return locations(
       await this.call(t, "textDocument/references", {
         position: { line, character },
@@ -314,7 +296,7 @@ export class LspManager {
     );
   }
 
-  async hover(t: Parameters<LspManager["call"]>[0], line: number, character: number) {
+  async hover(t: LspTarget, line: number, character: number) {
     const result = (await this.call(t, "textDocument/hover", {
       position: { line, character },
     })) as {
@@ -323,7 +305,7 @@ export class LspManager {
     return { text: hoverText(result?.contents) };
   }
 
-  async symbols(t: Parameters<LspManager["call"]>[0]): Promise<LspSymbol[]> {
+  async symbols(t: LspTarget): Promise<LspSymbol[]> {
     const result = (await this.call(t, "textDocument/documentSymbol", {})) as Array<{
       name: string;
       kind: number;
