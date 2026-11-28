@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "../i18n.ts";
 import { type LspFile, type LspPlace, lspApi } from "../lsp.ts";
+import { usePointerCoarse } from "../mobile/usePointerCoarse.ts";
 import { cn, StrokeIcon } from "../ui.tsx";
 
 export type CodeNavOpen = (path: string, line: number) => void;
@@ -44,9 +45,11 @@ function Sheet({
     };
   }, [onClose]);
   const width = Math.min(380, window.innerWidth - 16);
+  // Below the word when the top half of the viewport, otherwise above it (the panel is at most half the viewport tall).
+  const above = at.y > window.innerHeight / 2;
   const style = {
     "--x": `${Math.max(8, Math.min(at.x, window.innerWidth - width - 8))}px`,
-    "--y": `${Math.min(at.y, window.innerHeight - 200)}px`,
+    "--y": `${above ? window.innerHeight - at.y + 40 : at.y}px`,
   } as CSSProperties;
   return createPortal(
     // biome-ignore lint/a11y/useKeyWithClickEvents: portal clicks must not bubble through React to the file header
@@ -56,7 +59,10 @@ function Sheet({
       role="dialog"
       aria-label={label}
       style={style}
-      className="fixed z-50 flex max-h-[50dvh] flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-xs shadow-lg max-md:inset-x-2 max-md:bottom-2 md:top-[var(--y)] md:left-[var(--x)] md:w-[380px] dark:border-neutral-700 dark:bg-neutral-900"
+      className={cn(
+        "fixed z-50 flex max-h-[50dvh] flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white text-xs shadow-lg max-md:inset-x-2 max-md:bottom-2 md:left-[var(--x)] md:w-[380px] dark:border-neutral-700 dark:bg-neutral-900",
+        above ? "md:bottom-[var(--y)]" : "md:top-[var(--y)]",
+      )}
     >
       <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-2 py-1 dark:border-neutral-700">
         <span className="truncate font-mono font-medium">{label}</span>
@@ -114,6 +120,7 @@ function WordPanel({
   line,
   character,
   at,
+  initialOp,
   onOpen,
   onClose,
 }: {
@@ -122,11 +129,12 @@ function WordPanel({
   line: number;
   character: number;
   at: { x: number; y: number };
+  initialOp?: "definition" | "references";
   onOpen: CodeNavOpen;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [op, setOp] = useState<"definition" | "references" | null>(null);
+  const [op, setOp] = useState<"definition" | "references" | null>(initialOp ?? null);
   const hover = useQuery({
     queryKey: ["lsp-hover", file, line, character],
     queryFn: () => lspApi.hover(file, line, character),
@@ -207,7 +215,17 @@ export function CodeNav({
     character: number;
     x: number;
     y: number;
+    op?: "definition" | "references";
   } | null>(null);
+  const [picked, setPicked] = useState<{
+    word: string;
+    line: number;
+    character: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const { t } = useTranslation();
+  const coarse = usePointerCoarse();
   const timer = useRef(0);
   const click = (e: MouseEvent) => {
     clearTimeout(timer.current);
@@ -247,23 +265,110 @@ export function CodeNav({
     }
     setWord(null);
   };
+  // A selection that is exactly one identifier gets Definition/References buttons
+  // next to it. The selection itself is left alone, so commenting works as before.
+  useEffect(() => {
+    let settle = 0;
+    const onChange = () => {
+      clearTimeout(settle);
+      setPicked(null);
+      settle = window.setTimeout(() => {
+        const selection = window.getSelection();
+        const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+        if (!range || range.collapsed) return;
+        const code = range.startContainer.parentElement?.closest("[data-source-text]");
+        const row = code?.closest("[data-line]");
+        if (!code || !row || !code.contains(range.endContainer)) return;
+        const prefix = document.createRange();
+        prefix.setStart(code, 0);
+        prefix.setEnd(range.startContainer, range.startOffset);
+        const character = prefix.toString().length;
+        const line = Number((row as HTMLElement).dataset.line);
+        const selected = range.toString();
+        const text = lines[line - 1]?.text ?? "";
+        if (
+          !/^[\w$]+$/.test(selected) ||
+          text.slice(character, character + selected.length) !== selected
+        )
+          return;
+        const rect = range.getBoundingClientRect();
+        setPicked({
+          word: selected,
+          line,
+          character,
+          x: rect.left,
+          y: rect.bottom + (coarse ? 48 : 6),
+        });
+      }, 250);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => {
+      clearTimeout(settle);
+      document.removeEventListener("selectionchange", onChange);
+    };
+  }, [lines, coarse]);
   return (
     <>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: pointer-only enhancement; the outline offers a keyboard path */}
       <div onClick={click}>{children}</div>
+      {picked && !word && (
+        <SelectionActions
+          at={picked}
+          labels={[t("codeNav.definition"), t("codeNav.references")]}
+          onPick={(op) => {
+            setWord({ ...picked, op });
+            setPicked(null);
+          }}
+        />
+      )}
       {word && (
         <WordPanel
-          key={`${word.line}:${word.character}`}
+          key={`${word.line}:${word.character}:${word.op}`}
           file={file}
           word={word.word}
           line={word.line}
           character={word.character}
           at={word}
+          initialOp={word.op}
           onOpen={onOpen}
           onClose={() => setWord(null)}
         />
       )}
     </>
+  );
+}
+
+function SelectionActions({
+  at,
+  onPick,
+  labels,
+}: {
+  at: { x: number; y: number };
+  onPick: (op: "definition" | "references") => void;
+  labels: [string, string];
+}) {
+  const style = {
+    left: Math.max(8, Math.min(at.x, window.innerWidth - 220)),
+    top: Math.min(at.y, window.innerHeight - 56),
+  };
+  return createPortal(
+    <div
+      style={style}
+      onMouseDown={(e) => e.preventDefault()}
+      className="fixed z-50 flex gap-1 rounded-lg border border-neutral-200 bg-white p-1 text-xs shadow-lg select-none dark:border-neutral-700 dark:bg-neutral-900"
+    >
+      {(["definition", "references"] as const).map((op, i) => (
+        <button
+          key={op}
+          type="button"
+          onClick={() => onPick(op)}
+          className="min-h-9 rounded px-3 font-medium whitespace-nowrap hover:bg-neutral-100 dark:hover:bg-neutral-800"
+        >
+          {labels[i]}
+        </button>
+      ))}
+    </div>,
+    document.body,
   );
 }
 

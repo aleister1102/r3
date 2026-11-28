@@ -42,6 +42,7 @@ import {
 import { Button, Pill } from "../ui.tsx";
 import { useScrollSpy } from "../useScrollSpy.ts";
 import { useSyntaxPalette } from "../useSyntaxPalette.ts";
+import { CodeNavSample } from "./CodeNavSample.tsx";
 import { ComparisonSampleDocument } from "./ComparisonSampleDocument.tsx";
 import { OverlayContrastPreview } from "./OverlayContrastPreview.tsx";
 import { seedThreadCardGallery, ThreadCardGallery } from "./ThreadCardGallery.tsx";
@@ -95,6 +96,7 @@ const sections = [
   ["threads-cards", "Thread card gallery"],
   ["comparison", "Compare fixes"],
   ["content", "Files & diffs"],
+  ["code-nav", "Code navigation"],
   ["protection", "Preview protection"],
   ["controls", "Controls & typography"],
 ] as const;
@@ -565,6 +567,13 @@ function Showcase() {
             ))}
           </div>
           <Content key={kind} kind={kind} announce={setNotice} />
+        </Section>
+        <Section id="code-nav">
+          <p className="text-sm text-neutral-500">
+            Tap or select an identifier to open the hover, Definition and References panel (a bottom
+            sheet on phones), or open the Outline. Results here are sample data.
+          </p>
+          <CodeNavSample announce={setNotice} />
         </Section>
         <Section id="protection">
           <Protection />
