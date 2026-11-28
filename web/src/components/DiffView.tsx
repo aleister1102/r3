@@ -19,7 +19,7 @@ import {
 import { type Region, regionAt } from "../highlights.ts";
 import { useTranslation } from "../i18n.ts";
 import { ProgressiveFile, type ReserveSpec } from "../progressive.tsx";
-import type { DiffLayout } from "../settings.ts";
+import { type DiffLayout, useWrapLines } from "../settings.ts";
 import type { DiffFileChange, DiffLine, DiffSide, PatchDiff } from "../types.ts";
 import { cn, Pill, useHtml } from "../ui.tsx";
 import { diffViewedKey } from "../viewed.ts";
@@ -83,6 +83,9 @@ const NO_REGIONS: Region[] = [];
 // screen; a 4-digit line number still fits at GutterCell's tightened px.
 const ROW_GRID =
   "grid min-w-full [--gutter-w:3rem] max-md:[--gutter-w:2.25rem] grid-cols-[var(--gutter-w)_var(--gutter-w)_1fr] font-mono text-xs";
+// Wrapped unified rows: the code column must be shrinkable (minmax(0,..)) to wrap.
+const ROW_GRID_WRAP =
+  "grid min-w-full [--gutter-w:3rem] max-md:[--gutter-w:2.25rem] grid-cols-[var(--gutter-w)_var(--gutter-w)_minmax(0,1fr)] font-mono text-xs";
 
 // The split (side-by-side) row grid: ONE gutter, not two — each half shows only
 // its own side's numbers, so the second column the unified grid spends on the
@@ -220,9 +223,10 @@ const Row = memo(function Row({
   // Stable `{__html}` wrapper so React 19 doesn't re-set innerHTML (wiping a
   // selection) when the row re-renders on a gutter `selected` flip.
   const html = useHtml(ln.html || "&nbsp;");
+  const grid = useWrapLines() ? ROW_GRID_WRAP : ROW_GRID;
   if (ln.type === "hunk") {
     return (
-      <div className={cn(ROW_GRID, ROW_BG.hunk)}>
+      <div className={cn(grid, ROW_BG.hunk)}>
         {/* No vertical padding: virtualization sizes every row at one line height
             (a fixed estimate), so a taller hunk row would drift scroll-to-line. */}
         <div className="col-span-3 truncate px-3 select-none">
@@ -237,7 +241,7 @@ const Row = memo(function Row({
   const gutterBg = GUTTER_BG[ln.type];
   return (
     <div
-      className={cn(ROW_GRID, ROW_BG[ln.type], fbId && "r3-threads-region")}
+      className={cn(grid, ROW_BG[ln.type], fbId && "r3-threads-region")}
       data-line={line ?? undefined}
       data-side={side}
       data-old-line={ln.oldLine ?? undefined}
@@ -260,7 +264,12 @@ const Row = memo(function Row({
         onDown={onDown}
         onEnter={onEnter}
       />
-      <code className="shiki-code px-2 whitespace-pre">
+      <code
+        className={cn(
+          "shiki-code px-2",
+          grid === ROW_GRID_WRAP ? "whitespace-pre-wrap break-words" : "whitespace-pre",
+        )}
+      >
         <span className="mr-1 select-none text-neutral-400">{SIGN[ln.type]}</span>
         <span
           data-source-text
@@ -643,6 +652,7 @@ function DiffFileBody({
     };
     window.addEventListener("mouseup", clear);
   }, []);
+  const wrap = useWrapLines();
 
   if (f.binary) {
     return (
@@ -698,7 +708,7 @@ function DiffFileBody({
     );
   }
   return (
-    <div className="shiki-surface overflow-x-auto">
+    <div className={cn("shiki-surface", !wrap && "overflow-x-auto")}>
       {/* One horizontal scrollbar per file: rows share a max-content wrapper
           (so it grows to the widest MOUNTED line) and each row is min-w-full (so
           short rows + their background span the full scroll width). VirtualLines
@@ -706,7 +716,8 @@ function DiffFileBody({
           interleaves old/new/hunk rows) and scroll-to-line maps (line,side) →
           row index via resolveIndex. */}
       <VirtualLines
-        className="min-w-max"
+        className={wrap ? undefined : "min-w-max"}
+        wrapped={wrap}
         count={effectiveLines.length}
         itemKey={(i) => i}
         scrollKey={fileScrollKey(patchSeq, f.path)}

@@ -77,6 +77,7 @@ import {
   setDiffLayout,
   setDiscussionMode,
   showDiscussionPanel,
+  toggleWrapLines,
   useDiffLayout,
   useDiscussionMode,
 } from "./settings.ts";
@@ -890,6 +891,7 @@ function Workspace({
           fileFold: () =>
             setFold({ mode: "toggle", path: currentPath ?? undefined, nonce: ++jumpNonce.current }),
           foldAll: () => foldAll(),
+          wrapToggle: toggleWrapLines,
         }
       : {}),
     ...(!comparison.active && detail.kind === "diff" && !mobile

@@ -252,6 +252,7 @@ export function VirtualLines({
   className,
   scrollKey,
   resolveIndex,
+  wrapped,
 }: {
   count: number;
   itemKey: (index: number) => string | number;
@@ -259,6 +260,9 @@ export function VirtualLines({
   className?: string;
   scrollKey?: string;
   resolveIndex?: (line: number, side: DiffSide | null) => number | null;
+  // Wrapped rows have variable heights, which the fixed-size windowing can't place.
+  // shortcut: a wrapped file mounts every row; measure rows if huge files lag.
+  wrapped?: boolean;
 }) {
   const pane = useContext(VirtualPaneContext);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -274,7 +278,7 @@ export function VirtualLines({
     setScrollEl(pane?.scrollRef.current ?? null);
   }, [pane]);
 
-  const enabled = !!pane && !!scrollEl && count >= VIRTUALIZE_MIN;
+  const enabled = !!pane && !!scrollEl && count >= VIRTUALIZE_MIN && !wrapped;
 
   const [scrollMargin, setScrollMargin] = useState(0);
   // Re-measure the file's offset within the pane whenever layout above it could

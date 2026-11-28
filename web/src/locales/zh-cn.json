@@ -394,6 +394,7 @@
     "totalsAboveDescribeTheCurrentLibraryActivity": "上方总量描述了当前的 Artifact 库。删除后活动记录依然保留。内容大小不包含磁盘开销。{{stats_completeSince_t_Earlier_history_co}}",
     "unableToPrepareImage": "无法准备图像",
     "unifiedSideBySide": "统一 / 双列",
+    "wrapLongLines": "自动换行",
     "versionUnavailable": "版本 {{selected}} 不可用",
     "view": "视图",
     "viewSavedFrame": "查看已保存的帧",
@@ -830,6 +831,7 @@
     "previousFile": "上一个文件 ([)",
     "switchToSideBySideDiff": "切换到双列差异 (\\)",
     "switchToUnifiedDiff": "切换到统一差异 (\\)",
+    "toggleLineWrap": "切换自动换行 (w)",
     "unfoldAllFiles": "展开所有文件"
   },
   "previewProtection": {

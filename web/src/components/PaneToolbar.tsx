@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "../i18n.ts";
-import { setDiffLayout, useDiffLayout } from "../settings.ts";
+import { setDiffLayout, toggleWrapLines, useDiffLayout, useWrapLines } from "../settings.ts";
 import { cn, StrokeIcon } from "../ui.tsx";
 
 // Lucide-style stroked glyphs for the pane toolbar (24 viewBox, like
@@ -43,6 +43,24 @@ export function DiffLayoutToggle() {
       <ToolbarIcon
         d={split ? ["M3 4h18v16H3z", "M12 4v16"] : ["M3 4h18v16H3z", "M6.5 9.5h11", "M6.5 14.5h11"]}
       />
+    </button>
+  );
+}
+
+// Soft-wrap switch for source previews and unified diffs; the same global
+// browser preference as the layout toggle.
+function WrapToggle() {
+  const { t } = useTranslation();
+  const wrap = useWrapLines();
+  return (
+    <button
+      type="button"
+      title={t("paneToolbar.toggleLineWrap")}
+      aria-pressed={wrap}
+      className={cn(TOOLBAR_BTN, wrap && "text-neutral-700 dark:text-neutral-200")}
+      onClick={toggleWrapLines}
+    >
+      <ToolbarIcon d={["M3 6h18", "M3 12h15a3 3 0 1 1 0 6h-4", "m16 16-2 2 2 2", "M3 18h7"]} />
     </button>
   );
 }
@@ -112,6 +130,7 @@ export function PaneToolbar({
             <ToolbarIcon d={["m7 15 5 5 5-5", "m7 9 5-5 5 5"]} />
           </button>
           <div className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-800" />
+          <WrapToggle />
           {filePicker}
           {/* Desktop-only: the phone tier forces unified, so the control would
               be a lie below md. Hidden with an inert utility rather than a JS
