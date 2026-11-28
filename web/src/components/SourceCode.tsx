@@ -11,6 +11,7 @@ import { useWrapLines } from "../settings.ts";
 import type { DiffSide, RenderedFileLine } from "../types.ts";
 import { cn, useHtml } from "../ui.tsx";
 import { fileScrollKey, VirtualLines } from "../virtual.tsx";
+import { CODE_TEXT, SOURCE_GRID, wrapClass } from "../wrap-classes.ts";
 
 // Stable primitive props keep gutter drags from rendering unaffected rows.
 const LineRow = memo(function LineRow({
@@ -36,13 +37,7 @@ const LineRow = memo(function LineRow({
       // to 1) to give the code more of a phone's width; a 4-digit line number
       // still fits. The gutter pins at left-0, so there's no derived left offset to
       // follow (unlike DiffView's two-column new-side pin).
-      className={cn(
-        "grid min-w-full font-mono text-xs",
-        wrap
-          ? "grid-cols-[3.5rem_minmax(0,1fr)] max-md:grid-cols-[2.5rem_minmax(0,1fr)]"
-          : "grid-cols-[3.5rem_1fr] max-md:grid-cols-[2.5rem_1fr]",
-        fbId && "r3-threads-region",
-      )}
+      className={cn(wrapClass(SOURCE_GRID, wrap), fbId && "r3-threads-region")}
       data-line={ln.lineNo}
       data-side="new"
       data-fb-id={fbId}
@@ -65,10 +60,7 @@ const LineRow = memo(function LineRow({
       <code
         data-source-text
         data-empty={ln.text === "" || undefined}
-        className={cn(
-          "shiki-code px-2",
-          wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre",
-        )}
+        className={wrapClass(CODE_TEXT, wrap)}
         dangerouslySetInnerHTML={html}
       />
     </div>

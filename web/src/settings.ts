@@ -49,8 +49,6 @@ const diffLayout = persistedStore<DiffLayout>("r3-diff-layout", {
 export const setDiffLayout = diffLayout.set;
 export const useDiffLayout = diffLayout.use;
 
-// Soft-wrap long lines in source previews and unified diffs. Wrapped by default;
-// only the opt-out ("0") is stored.
 const wrapLines = persistedStore<boolean>("r3-wrap-lines", {
   load: (raw) => raw !== "0",
   save: (on) => (on ? null : "0"),

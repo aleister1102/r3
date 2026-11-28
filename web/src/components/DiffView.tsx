@@ -24,6 +24,7 @@ import type { DiffFileChange, DiffLine, DiffSide, PatchDiff } from "../types.ts"
 import { cn, Pill, useHtml } from "../ui.tsx";
 import { diffViewedKey } from "../viewed.ts";
 import { fileScrollKey, VirtualLines } from "../virtual.tsx";
+import { CODE_TEXT, DIFF_GRID, SPLIT_GRID, wrapClass } from "../wrap-classes.ts";
 import { FileCard, type FoldSignal } from "./FileCard.tsx";
 
 // A diff whose file has more rendered rows than this starts folded (still
@@ -73,26 +74,6 @@ export interface DiffLocate {
 const NO_GAPS = new Map<DiffLine, { gap: Gap; hidden: number }>();
 const EMPTY_MERGE = (lines: DiffLine[]): MergedLines => ({ lines, gapFor: NO_GAPS });
 const NO_REGIONS: Region[] = [];
-
-// The row grid shared by the hunk row and the normal row. --gutter-w is the
-// single source of the gutter column width: the two grid columns and
-// GutterCell's sticky new-side pin (left-[var(--gutter-w)]) all read it, so the
-// pin structurally tracks the width at every breakpoint instead of a separate
-// left-* literal kept in lockstep by hand. Below md the columns compress
-// (3rem → 2.25rem, 96px → 72px on a phone) to give the code more of the narrow
-// screen; a 4-digit line number still fits at GutterCell's tightened px.
-const ROW_GRID =
-  "grid min-w-full [--gutter-w:3rem] max-md:[--gutter-w:2.25rem] grid-cols-[var(--gutter-w)_var(--gutter-w)_1fr] font-mono text-xs";
-// Wrapped unified rows: the code column must be shrinkable (minmax(0,..)) to wrap.
-const ROW_GRID_WRAP =
-  "grid min-w-full [--gutter-w:3rem] max-md:[--gutter-w:2.25rem] grid-cols-[var(--gutter-w)_var(--gutter-w)_minmax(0,1fr)] font-mono text-xs";
-
-// The split (side-by-side) row grid: ONE gutter, not two — each half shows only
-// its own side's numbers, so the second column the unified grid spends on the
-// other side's rail becomes code width. Same --gutter-w so the two layouts line
-// up at every breakpoint and GutterCell's px tightening still applies.
-const SPLIT_ROW_GRID =
-  "grid min-w-full [--gutter-w:3rem] max-md:[--gutter-w:2.25rem] grid-cols-[var(--gutter-w)_1fr] font-mono text-xs";
 
 // One gutter line-number cell: click to anchor threads on that line, drag to
 // extend. Empty (no number on this side) cells are inert. `selected` is
@@ -223,10 +204,10 @@ const Row = memo(function Row({
   // Stable `{__html}` wrapper so React 19 doesn't re-set innerHTML (wiping a
   // selection) when the row re-renders on a gutter `selected` flip.
   const html = useHtml(ln.html || "&nbsp;");
-  const grid = useWrapLines() ? ROW_GRID_WRAP : ROW_GRID;
+  const wrap = useWrapLines();
   if (ln.type === "hunk") {
     return (
-      <div className={cn(grid, ROW_BG.hunk)}>
+      <div className={cn(wrapClass(DIFF_GRID, wrap), ROW_BG.hunk)}>
         {/* No vertical padding: virtualization sizes every row at one line height
             (a fixed estimate), so a taller hunk row would drift scroll-to-line. */}
         <div className="col-span-3 truncate px-3 select-none">
@@ -241,7 +222,7 @@ const Row = memo(function Row({
   const gutterBg = GUTTER_BG[ln.type];
   return (
     <div
-      className={cn(grid, ROW_BG[ln.type], fbId && "r3-threads-region")}
+      className={cn(wrapClass(DIFF_GRID, wrap), ROW_BG[ln.type], fbId && "r3-threads-region")}
       data-line={line ?? undefined}
       data-side={side}
       data-old-line={ln.oldLine ?? undefined}
@@ -264,12 +245,7 @@ const Row = memo(function Row({
         onDown={onDown}
         onEnter={onEnter}
       />
-      <code
-        className={cn(
-          "shiki-code px-2",
-          grid === ROW_GRID_WRAP ? "whitespace-pre-wrap break-words" : "whitespace-pre",
-        )}
-      >
+      <code className={wrapClass(CODE_TEXT, wrap)}>
         <span className="mr-1 select-none text-neutral-400">{SIGN[ln.type]}</span>
         <span
           data-source-text
@@ -382,13 +358,14 @@ const SplitHalfRow = memo(function SplitHalfRow({
   // Stable {__html} wrapper, same reason as the unified Row: React 19 must not
   // re-set innerHTML (wiping a live selection) on a `selected` flip.
   const html = useHtml(ln?.html || "&nbsp;");
+  const wrap = useWrapLines();
 
   if (row.kind === "hunk") {
     // Painted in BOTH halves so the two independently-scrolling columns keep the
     // same vertical rhythm; only the old (left) half shows the @@ text, so the
     // separator reads as one bar rather than a doubled label.
     return (
-      <div className={cn(SPLIT_ROW_GRID, ROW_BG.hunk)}>
+      <div className={cn(wrapClass(SPLIT_GRID, wrap), ROW_BG.hunk)}>
         {/* The right half is the same generated blank as a filler cell: it holds
             the row's height without owning a text node a selection could pick up. */}
         <div
@@ -408,7 +385,7 @@ const SplitHalfRow = memo(function SplitHalfRow({
   // doesn't have — see main.css.
   if (!ln) {
     return (
-      <div className={cn(SPLIT_ROW_GRID, "bg-neutral-500/[0.06]")}>
+      <div className={cn(wrapClass(SPLIT_GRID, wrap), "bg-neutral-500/[0.06]")}>
         <GutterCell
           line={null}
           side={side}
@@ -418,7 +395,7 @@ const SplitHalfRow = memo(function SplitHalfRow({
           onDown={onDown}
           onEnter={onEnter}
         />
-        <code className="shiki-code split-filler px-2 whitespace-pre" />
+        <code className={cn(wrapClass(CODE_TEXT, wrap), "split-filler")} />
       </div>
     );
   }
@@ -426,7 +403,7 @@ const SplitHalfRow = memo(function SplitHalfRow({
   const line = side === "old" ? ln.oldLine : ln.newLine;
   return (
     <div
-      className={cn(SPLIT_ROW_GRID, ROW_BG[ln.type], fbId && "r3-threads-region")}
+      className={cn(wrapClass(SPLIT_GRID, wrap), ROW_BG[ln.type], fbId && "r3-threads-region")}
       data-line={line ?? undefined}
       data-side={side}
       data-fb-id={fbId}
@@ -440,7 +417,7 @@ const SplitHalfRow = memo(function SplitHalfRow({
         onDown={onDown}
         onEnter={onEnter}
       />
-      <code className="shiki-code px-2 whitespace-pre">
+      <code className={wrapClass(CODE_TEXT, wrap)}>
         <span className="mr-1 select-none text-neutral-400">{SIGN[ln.type]}</span>
         <span
           data-source-text
@@ -660,12 +637,62 @@ function DiffFileBody({
     );
   }
   if (layout === "split") {
+    const renderHalf = (side: DiffSide, i: number) => {
+      const row = splitRows[i];
+      const ln = row.kind === "pair" ? (side === "old" ? row.old : row.new) : null;
+      const lineNo = side === "old" ? ln?.oldLine : ln?.newLine;
+      return (
+        <SplitHalfRow
+          row={row}
+          side={side}
+          gapEntry={row.kind === "hunk" ? gapFor.get(row.ln) : undefined}
+          onExpand={expand}
+          selected={inSelection(sel, side, lineNo ?? null)}
+          onDown={g.onDown}
+          onEnter={g.onEnter}
+          fbId={lineNo != null ? regionAt(regions, lineNo, side)?.id : undefined}
+        />
+      );
+    };
+    const halfBorder = "border-l border-neutral-300 dark:border-neutral-700";
+    if (wrap) {
+      // Wrapped rows have measured, per-row heights, so the halves can't be two
+      // independent lists: each row holds BOTH halves side by side and is as tall
+      // as the taller one. Nothing scrolls horizontally.
+      return (
+        <div ref={wrapRef} className="shiki-surface">
+          <VirtualLines
+            wrapped
+            count={splitRows.length}
+            itemKey={(i) => i}
+            scrollKey={fileScrollKey(patchSeq, f.path)}
+            resolveIndex={resolveIndex}
+            renderRow={(i) => (
+              <div className="flex">
+                {(["old", "new"] as const).map((side) => (
+                  <div
+                    key={side}
+                    data-split-half={side}
+                    onMouseDown={() => beginSelect(side)}
+                    className={cn(
+                      "flex w-1/2 min-w-0 *:min-w-0 *:flex-1",
+                      side === "new" && halfBorder,
+                    )}
+                  >
+                    {renderHalf(side, i)}
+                  </div>
+                ))}
+              </div>
+            )}
+          />
+        </div>
+      );
+    }
     // Two independently-scrolling halves. They stay vertically locked for free:
-    // VirtualLines sizes every row at a FIXED height (no measureElement —
-    // virtual.tsx) and both instances read the same pane as their scroll element
-    // over the same row count, so they mount identical windows. Only the left
-    // registers scrollKey — the paired row index is the same on both sides, so
-    // one registration serves both jumps.
+    // VirtualLines sizes every row at a FIXED height and both instances read the
+    // same pane as their scroll element over the same row count, so they mount
+    // identical windows. Only the left registers scrollKey — the paired row index
+    // is the same on both sides, so one registration serves both jumps.
     return (
       <div ref={wrapRef} className="shiki-surface flex">
         {(["old", "new"] as const).map((side) => (
@@ -673,10 +700,7 @@ function DiffFileBody({
             key={side}
             data-split-half={side}
             onMouseDown={() => beginSelect(side)}
-            className={cn(
-              "w-1/2 min-w-0 overflow-x-auto",
-              side === "new" && "border-l border-neutral-300 dark:border-neutral-700",
-            )}
+            className={cn("w-1/2 min-w-0 overflow-x-auto", side === "new" && halfBorder)}
           >
             <VirtualLines
               className="min-w-max"
@@ -684,23 +708,7 @@ function DiffFileBody({
               itemKey={(i) => i}
               scrollKey={side === "old" ? fileScrollKey(patchSeq, f.path) : undefined}
               resolveIndex={side === "old" ? resolveIndex : undefined}
-              renderRow={(i) => {
-                const row = splitRows[i];
-                const ln = row.kind === "pair" ? (side === "old" ? row.old : row.new) : null;
-                const lineNo = side === "old" ? ln?.oldLine : ln?.newLine;
-                return (
-                  <SplitHalfRow
-                    row={row}
-                    side={side}
-                    gapEntry={row.kind === "hunk" ? gapFor.get(row.ln) : undefined}
-                    onExpand={expand}
-                    selected={inSelection(sel, side, lineNo ?? null)}
-                    onDown={g.onDown}
-                    onEnter={g.onEnter}
-                    fbId={lineNo != null ? regionAt(regions, lineNo, side)?.id : undefined}
-                  />
-                );
-              }}
+              renderRow={(i) => renderHalf(side, i)}
             />
           </div>
         ))}

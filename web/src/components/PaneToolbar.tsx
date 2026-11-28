@@ -47,9 +47,7 @@ export function DiffLayoutToggle() {
   );
 }
 
-// Soft-wrap switch for source previews and unified diffs; the same global
-// browser preference as the layout toggle.
-function WrapToggle() {
+export function WrapToggle() {
   const { t } = useTranslation();
   const wrap = useWrapLines();
   return (
