@@ -57,6 +57,7 @@ import { JumpToFile } from "./components/JumpToFile.tsx";
 import { QuoteBubble, type QuotePos } from "./components/Message.tsx";
 import { Notification, NotificationProvider } from "./components/Notifications.tsx";
 import { DiffLayoutToggle, PaneToolbar, TOOLBAR_BTN } from "./components/PaneToolbar.tsx";
+import { foldKey, foldStates } from "./fold-state.ts";
 import { useTranslation } from "./i18n.ts";
 import { keysSuspended, useKeyBindings } from "./keys.ts";
 import { AddCommentPill } from "./mobile/AddCommentPill.tsx";
@@ -331,6 +332,7 @@ function Workspace({
         ++jumpNonce.current;
         initialPath.current = restored.path;
         setJump(null);
+        setFold(null);
         setRenderedJump(null);
         setRenderedNavigation(null);
         pendingRenderedJump.current = null;
@@ -366,6 +368,7 @@ function Workspace({
   ]);
   const changeView = useCallback((patch: Partial<ArtifactLocation>) => {
     initialPath.current = null;
+    if (patch.versionSeq !== undefined) setFold(null);
     setView((current) => ({ ...current, ...patch, threadId: patch.threadId ?? null }));
     setActiveCommentId(null);
     ++jumpNonce.current;
@@ -799,15 +802,21 @@ function Workspace({
   );
   const ready = detail.kind === "diff" ? !!diffQuery.data : !!filesQuery.data;
   useEffect(() => {
-    if (!ready || detail.kind === "html" || !initialPath.current) return;
+    if (!ready || !version || detail.kind === "html" || !initialPath.current) return;
     const selectedPath = paths.includes(initialPath.current) ? initialPath.current : path;
     initialPath.current = null;
     if (!selectedPath) return;
     if (positionKey && readingPositions.get(positionKey)) return;
     const nonce = ++jumpNonce.current;
     setJump({ path: selectedPath, side: "new", nonce });
-    setFold({ mode: "unfold", path: selectedPath, nonce });
-  }, [ready, detail.kind, positionKey, paths, path]);
+    const key = foldKey(
+      detail.id,
+      version.seq,
+      detail.kind === "diff" ? "diff" : "file",
+      selectedPath,
+    );
+    if (foldStates.get(key) !== false) setFold({ mode: "unfold", path: selectedPath, nonce });
+  }, [ready, detail.id, detail.kind, version, positionKey, paths, path]);
   const finishCodeJump = useCallback((nonce: number) => {
     if (jumpNonce.current !== nonce) return false;
     let handedOff = false;
@@ -1152,6 +1161,7 @@ function Workspace({
                             onFileThread={(path) =>
                               anchor({ kind: "diff", versionSeq: version.seq, path, locator: null })
                             }
+                            foldScope={detail.id}
                             foldSignal={
                               canonicalJump && fold && fold.path === jump?.path
                                 ? { ...fold, path: canonicalJump.path }

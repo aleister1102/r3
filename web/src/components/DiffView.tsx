@@ -9,6 +9,7 @@ import {
   type RevealMap,
   rangeFor,
 } from "../expand.ts";
+import { foldKey, foldStates } from "../fold-state.ts";
 import {
   type EnterHandler,
   GUTTER_SELECTED,
@@ -773,6 +774,7 @@ const FileBlock = memo(function FileBlock({
   onPickLines,
   onFileThread,
   foldSignal,
+  foldScope,
   regions,
   locate,
   active = true,
@@ -797,6 +799,7 @@ const FileBlock = memo(function FileBlock({
   // Open the composer anchored to this whole file within this round (no span).
   onFileThread?: (file: string, patchSeq: number) => void;
   foldSignal?: FoldSignal | null;
+  foldScope?: string;
   // This file's unresolved-threads spans; empty when none. A primitive `fbId`
   // is derived per row so memoized rows don't re-render on unrelated region
   // changes.
@@ -839,6 +842,7 @@ const FileBlock = memo(function FileBlock({
       autoFold={f.lines.length > AUTOFOLD_ROWS}
       current={current}
       foldSignal={foldSignal}
+      stateKey={foldScope === undefined ? undefined : foldKey(foldScope, patchSeq, "diff", f.path)}
       // DiffView always wraps a block in a ProgressiveFile, and that wrapper
       // owns the outer [data-file] box — so the marker must not be repeated
       // here: the scroll-spy walks [data-file], and a nested pair would measure
@@ -874,6 +878,7 @@ export function DiffView({
   onPickLines,
   onFileThread,
   foldSignal,
+  foldScope,
   regions = NO_REGIONS,
   locate,
   progressiveVersion = "",
@@ -901,6 +906,8 @@ export function DiffView({
   onFileThread?: (file: string, patchSeq: number) => void;
   // The pane toolbar's fold/unfold-all broadcast, passed through to every file.
   foldSignal?: FoldSignal | null;
+  // Artifact id scoping persisted fold state; absent ⇒ folds aren't persisted.
+  foldScope?: string;
   // Open threads spans to wash onto matching source/diff rows.
   regions?: Region[];
   locate?: DiffLocate;
@@ -930,8 +937,15 @@ export function DiffView({
     const m = new Map<string, ReserveSpec>();
     if (!patch) return m;
     for (const f of patch.files) {
+      const saved =
+        foldScope === undefined
+          ? undefined
+          : foldStates.get(foldKey(foldScope, patch.seq, "diff", f.path));
       const folded =
-        (isViewed?.(diffViewedKey(patch.seq, f.path)) ?? false) || f.lines.length > AUTOFOLD_ROWS;
+        saved === undefined
+          ? (isViewed?.(diffViewedKey(patch.seq, f.path)) ?? false) ||
+            f.lines.length > AUTOFOLD_ROWS
+          : !saved;
       m.set(
         f.path,
         folded
@@ -943,7 +957,7 @@ export function DiffView({
       );
     }
     return m;
-  }, [patch, layout, isViewed]);
+  }, [patch, layout, isViewed, foldScope]);
 
   if (!patch || patch.files.length === 0) {
     return (
@@ -977,6 +991,7 @@ export function DiffView({
               onPickLines={onPickLines}
               onFileThread={onFileThread}
               foldSignal={foldSignal}
+              foldScope={foldScope}
               regions={byFile.get(f.path) ?? NO_REGIONS}
               locate={locate?.path === f.path ? locate : undefined}
               active={active}

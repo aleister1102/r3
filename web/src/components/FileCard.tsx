@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { foldStates } from "../fold-state.ts";
 import { useTranslation } from "../i18n.ts";
 import { Collapse, CommentPlusIcon, cn, FoldTriangle, scrollParent } from "../ui.tsx";
 import { FilePath } from "./FilePath.tsx";
@@ -58,6 +59,7 @@ export function FileCard({
   foldSignal,
   unscopedFold = null,
   ownsFileMarker = true,
+  stateKey,
   onOpenChange,
   children,
 }: {
@@ -94,14 +96,24 @@ export function FileCard({
   // Review-level progressive rendering preserves a folded block's offscreen
   // placeholder height without lifting control of the fold itself.
   onOpenChange?: (open: boolean) => void;
+  // Session-persisted open state identity (see fold-state.ts). Absent ⇒ not persisted.
+  stateKey?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const defaultOpen = !(viewed || autoFold);
+  const saved = foldStates.get(stateKey);
   const [open, setOpen] = useState(() => {
     if (unscopedFold === "fold") return false;
     if (unscopedFold === "unfold") return true;
-    return !(viewed || autoFold);
+    return saved ?? defaultOpen;
   });
+  const recorded = useRef(open);
+  useEffect(() => {
+    if (recorded.current === open) return;
+    recorded.current = open;
+    foldStates.set(stateKey, open);
+  }, [stateKey, open]);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Fold this file, re-pinning the scroll pane first. Folding a file you've
@@ -127,7 +139,9 @@ export function FileCard({
   // opened it. Preserve that only through this mount beat; a later user "Viewed"
   // toggle must retain the normal fold behavior.
   const preserveTargetedUnfold = useRef(
-    (foldSignal?.path === path && foldSignal.mode === "unfold") || unscopedFold === "unfold",
+    (foldSignal?.path === path && foldSignal.mode === "unfold") ||
+      unscopedFold === "unfold" ||
+      saved === true,
   );
   useEffect(() => {
     const frame = requestAnimationFrame(() => {

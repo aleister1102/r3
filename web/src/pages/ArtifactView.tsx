@@ -11,6 +11,7 @@ import { artifactWorkspaceSelections } from "../artifact-workspace-state.ts";
 import { draftImages } from "../attachment-drafts.ts";
 import { AppHeader } from "../components/AppHeader.tsx";
 import { ArtifactLoading } from "../components/ArtifactLoading.tsx";
+import { foldStates } from "../fold-state.ts";
 import { markdownCache } from "../markdown-cache.ts";
 import { previewSessions } from "../preview-sessions.ts";
 import { readingPositions } from "../reading-position.ts";
@@ -53,6 +54,7 @@ export function ArtifactView({
       );
       previewSessions.forget(artifactId);
       readingPositions.forget(artifactId);
+      foldStates.forget(artifactId);
       artifactWorkspaceSelections.forget(artifactId);
     }
   }, [unavailable, artifactId, query.error]);
