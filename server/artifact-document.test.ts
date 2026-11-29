@@ -26,4 +26,93 @@ describe("retained Markdown documents", () => {
     expect(result.html).toContain("<svg");
     expect(result.html).not.toContain("data-line-start");
   });
+
+  describe("front matter", () => {
+    const render = async (source: string) =>
+      (await renderArtifactDocument(source, "index.md")).html;
+    const hasMetadata = (html: string) => html.includes("<details") && html.includes("Metadata");
+
+    test("a mapping becomes escaped original YAML in a collapsed Metadata block", async () => {
+      const html = await render(
+        '---\ntitle: "<script>alert(1)</script> & more"\nbase: &a [1, 2]\ncopy: *a\n---\n# Body\n',
+      );
+      expect(html).toContain("<details");
+      expect(html).toContain("<summary");
+      expect(html).toContain("Metadata");
+      expect(html).toContain("<pre");
+      expect(html).toContain("<code");
+      expect(html).not.toContain("<script>");
+      expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; &amp; more");
+      // Anchors and aliases are shown as written, never expanded.
+      expect(html).toContain("&amp;a [1, 2]");
+      expect(html).toContain("copy: *a");
+      expect(html).toContain("<h1");
+      expect(html).not.toContain("---");
+    });
+
+    test("multiline and nested YAML is shown verbatim", async () => {
+      const html = await render(
+        "---\nauthor:\n  name: Ada\n  tags:\n    - a\n    - b\nsummary: |\n  line one\n  line two\n---\nBody text\n",
+      );
+      expect(html).toContain("author:\n  name: Ada\n  tags:\n    - a\n    - b\n");
+      expect(html).toContain("summary: |\n  line one\n  line two");
+      expect(html).toContain("Body text");
+    });
+
+    test("BOM, CRLF, trailing whitespace and a '...' closer are accepted", async () => {
+      const html = await render("\uFEFF---  \t\r\ntitle: Hi\r\n...\r\n# Body\r\n");
+      expect(hasMetadata(html)).toBe(true);
+      expect(html).toContain("title: Hi");
+      expect(html).toContain("<h1");
+      expect(html).not.toContain("...");
+    });
+
+    test("empty or comment-only front matter is hidden", async () => {
+      for (const source of ["---\n---\n# Body\n", "---\n# just a note\n\n---\n# Body\n"]) {
+        const html = await render(source);
+        expect(hasMetadata(html)).toBe(false);
+        expect(html).not.toContain("just a note");
+        expect(html).toContain("<h1");
+        expect(html).not.toContain("<hr");
+      }
+    });
+
+    test("a thematic break right after front matter stays in the body", async () => {
+      const html = await render("---\na: 1\n---\n---\ntext\n");
+      expect(hasMetadata(html)).toBe(true);
+      expect(html.match(/<hr/g)?.length).toBe(1);
+      expect(html).toContain("text");
+    });
+
+    test("delimiters inside fenced code or later in the body are not front matter", async () => {
+      for (const source of [
+        "```yaml\n---\na: 1\n---\n```\n",
+        "# Title\n\n---\na: 1\n---\n\ntext\n",
+        "intro\n---\na: 1\n---\n",
+      ]) {
+        expect(hasMetadata(await render(source))).toBe(false);
+      }
+      // The fence stays a highlighted code block, not a Metadata block.
+      expect(await render("```yaml\n---\na: 1\n---\n```\n")).toContain("language-yaml");
+    });
+
+    test("invalid, non-mapping, unterminated or malformed front matter falls back to Markdown", async () => {
+      const cases = [
+        "---\na: [unclosed\n---\n# Body\n",
+        "---\n- one\n- two\n---\n# Body\n",
+        "---\njust a scalar\n---\n# Body\n",
+        "---\ntitle: x\n# Body\n",
+        " ---\ntitle: x\n---\n# Body\n",
+        "---\ntitle: x\n  ---\n# Body\n",
+        "--- x\ntitle: x\n---\n# Body\n",
+      ];
+      for (const source of cases) {
+        const html = await render(source);
+        expect(hasMetadata(html)).toBe(false);
+      }
+      const unterminated = await render("---\ntitle: x\n");
+      expect(unterminated).toContain("<hr");
+      expect(unterminated).toContain("title: x");
+    });
+  });
 });
