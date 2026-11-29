@@ -12,6 +12,11 @@ export interface ArtifactCodeJump {
 // Observe hydration as well as the first paint: a retained context request can
 // finish after the first scroll attempt. Each effect cleanup invalidates every
 // queued frame so an older Locate cannot steal a newer jump.
+//
+// Neighbours above the target keep hydrating and measuring after the first
+// frames (and a files review turns native scroll anchoring off), so a settled
+// jump stays pinned: any later layout change re-aligns it until the reader
+// interacts or `onSettled` hands scrolling to a rendered document.
 export function useArtifactCodeJump({
   scopeRef,
   jump,
@@ -27,7 +32,8 @@ export function useArtifactCodeJump({
   ready: boolean;
   scrollToLine: ScrollToLine;
   activate: (path: string, onReady?: () => void) => boolean;
-  onSettled?: (nonce: number) => void;
+  /** Return true when a rendered document took over scrolling. */
+  onSettled?: (nonce: number) => boolean;
 }) {
   useEffect(() => {
     const root = scopeRef.current;
@@ -40,6 +46,8 @@ export function useArtifactCodeJump({
     let hydrated = false;
     let highlighting = true;
     let interrupted = false;
+    let handedOff = false;
+    let anchor: number | undefined;
     let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
     const selector = `[data-file="${CSS.escape(jump.path)}"]`;
     const clear = () => {
@@ -83,13 +91,40 @@ export function useArtifactCodeJump({
             row.classList.add("r3-active-line");
         }
       }
+      if (interrupted) return;
+      if (handedOff) {
+        // The rendered document owns scrolling inside its card. Blocks above it
+        // can still grow, so only follow the card's offset in the pane.
+        const offset =
+          file.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+        if (anchor !== undefined && Math.abs(offset - anchor) > 0.5)
+          root.scrollTop += offset - anchor;
+        anchor = offset;
+        return;
+      }
+      if (!align(file)) return;
       if (settled) return;
+      if (++settleFrames >= 4) {
+        settled = true;
+        if (hydrated) {
+          handedOff = onSettled?.(jump.nonce) === true;
+          if (handedOff)
+            anchor =
+              file.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+          feedbackTimer = setTimeout(() => {
+            highlighting = false;
+            clear();
+          }, 2000);
+        }
+      } else frame = requestAnimationFrame(paint);
+    };
+    const align = (file: HTMLElement) => {
       if (jump.start !== undefined) {
         const virtual = scrollToLine(fileScrollKey(seq, jump.path), jump.start, jump.side);
         const row = file.querySelector<HTMLElement>(
           `[data-line="${jump.start}"][data-side="${jump.side}"], [data-${jump.side}-line="${jump.start}"]`,
         );
-        if (!virtual && !row) return;
+        if (!virtual && !row) return false;
         if (!virtual && row)
           root.scrollTo({
             top:
@@ -109,22 +144,22 @@ export function useArtifactCodeJump({
             toolbar,
         });
       }
-      if (++settleFrames >= 4) {
-        settled = true;
-        if (hydrated) {
-          onSettled?.(jump.nonce);
-          feedbackTimer = setTimeout(() => {
-            highlighting = false;
-            clear();
-          }, 2000);
-        }
-      } else frame = requestAnimationFrame(paint);
+      return true;
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(paint);
     };
-    const observer = new MutationObserver(schedule);
+    // Measured rows and hydrated bodies resize blocks without adding nodes.
+    const resize = new ResizeObserver(schedule);
+    const watch = () => {
+      for (const block of root.querySelectorAll("[data-file]")) resize.observe(block);
+    };
+    const observer = new MutationObserver(() => {
+      watch();
+      schedule();
+    });
     observer.observe(root, { childList: true, subtree: true });
+    watch();
     const registered = activate(jump.path, () => {
       if (!live || interrupted) return;
       hydrated = true;
@@ -154,6 +189,7 @@ export function useArtifactCodeJump({
       for (const event of events) window.removeEventListener(event, dismiss, true);
       cancelAnimationFrame(frame);
       observer.disconnect();
+      resize.disconnect();
       clear();
     };
   }, [scopeRef, jump, seq, ready, scrollToLine, activate, onSettled]);

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { open } from "node:fs/promises";
+import { link, mkdtemp, open, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { ARTIFACT_ANCHOR_SCHEMA } from "./artifact-anchor-schema.ts";
 import { ATTACHMENT_SCHEMA } from "./artifact-attachments.ts";
 import { upgradeArtifactComments } from "./artifact-comments.ts";
@@ -28,6 +29,36 @@ export interface ArtifactMigrationResult {
 
 function dataVersion(db: Database): number {
   return db.query<{ data_version: number }, []>("PRAGMA data_version").get()!.data_version;
+}
+
+// Newer SQLite refuses VACUUM INTO an existing file, even an empty one, so the
+// backup is written into a private staging directory (mode 0700, so the
+// contents are never exposed under a looser umask), synced, then hard-linked to
+// its final name. link() fails with EEXIST rather than replacing a prior
+// backup, and the final name only ever appears with complete 0600 contents.
+async function writePrivateBackup(db: Database, backupPath: string): Promise<void> {
+  const directory = dirname(backupPath);
+  const staging = await mkdtemp(join(directory, `.${basename(backupPath)}.`));
+  try {
+    const staged = join(staging, "backup.sqlite");
+    db.query("VACUUM main INTO ?").run(staged);
+    const file = await open(staged, "r+");
+    try {
+      await file.chmod(0o600);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await link(staged, backupPath);
+    const dir = await open(directory, "r");
+    try {
+      await dir.sync();
+    } finally {
+      await dir.close();
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
 }
 
 // Startup owns this connection exclusively until the promise resolves. The
@@ -72,16 +103,15 @@ export async function upgradeArtifactStore(
     throw new Error("Unrecognized store schema; migration did not modify it");
   db.exec("PRAGMA foreign_keys = ON");
   const beforeBackup = dataVersion(db);
-  // Reserve an empty private file before SQLite writes the consistent backup;
-  // VACUUM INTO accepts an empty existing file, but never overwrites a backup.
-  const backup = await open(options.backupPath, "wx", 0o600);
-  try {
-    db.query("VACUUM main INTO ?").run(options.backupPath);
-    await backup.sync();
-  } finally {
-    await backup.close();
-  }
+  await writePrivateBackup(db, options.backupPath);
   db.exec("PRAGMA foreign_keys = OFF");
+  // Table renames must rewrite child REFERENCES clauses; some SQLite builds
+  // (including Bun's on Darwin) default to the legacy behavior that leaves
+  // them pointing at the old name.
+  const legacyAlter = db
+    .query<{ legacy_alter_table: number }, []>("PRAGMA legacy_alter_table")
+    .get()!.legacy_alter_table;
+  db.exec("PRAGMA legacy_alter_table = OFF");
   try {
     db.exec("BEGIN IMMEDIATE");
     if (dataVersion(db) !== beforeBackup)
@@ -192,6 +222,7 @@ export async function upgradeArtifactStore(
     if (db.inTransaction) db.exec("ROLLBACK");
     throw error;
   } finally {
+    db.exec(`PRAGMA legacy_alter_table = ${legacyAlter}`);
     db.exec("PRAGMA foreign_keys = ON");
   }
 }

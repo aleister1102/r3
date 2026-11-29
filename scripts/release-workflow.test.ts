@@ -21,6 +21,10 @@ const workflow = Bun.YAML.parse(
     { environment?: string; steps: Step[]; needs?: string[] | string; uses?: string }
   >;
 };
+// Multi-step retry tests spawn many real bash/bun subprocesses synchronously
+// (~2.5s idle for the longest); 20s leaves headroom over bun's 5s default
+// when the full suite loads the machine.
+const SUBPROCESS_TEST_TIMEOUT = 20_000;
 const platforms = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
 const assets = Object.fromEntries(platforms.map((p) => [`r3-${p}`, `published bytes for ${p}`]));
 type State = {
@@ -184,43 +188,57 @@ test("publication requires native verification and downloads only its outputs", 
   });
 });
 
-test("an npm timeout retries without touching the immutable release or expired artifact", () => {
-  const f = fixture({ failPublish: "@hyperlogue/r3-darwin-x64", commitBeforeFailure: true });
-  expect(f.run().failed).toBe("Publish platform binary packages");
-  const first = f.state();
-  expect(Object.keys(first.published)).toHaveLength(2);
-  expect(f.run(true).failed).toBeUndefined();
-  const retried = f.state();
-  expect(retried.release).toEqual(first.release);
-  expect(retried.calls.filter((c) => c.startsWith("gh release create"))).toHaveLength(1);
-  expect(retried.calls.some((c) => c.startsWith("gh release upload"))).toBe(false);
-  expect(retried.calls.filter((c) => c.startsWith("publish "))).toHaveLength(5);
-  for (const platform of platforms) {
-    expect(retried.published[`@hyperlogue/r3-${platform}@1.2.3`]).toBe(
-      first.release![`r3-${platform}`],
-    );
-  }
-  expect(Object.keys(retried.published).at(-1)).toBe("@hyperlogue/r3@1.2.3");
-  expect(f.run(true).failed).toBeUndefined();
-  expect(f.state().calls.filter((c) => c.startsWith("publish "))).toHaveLength(5);
-});
+test(
+  "an npm timeout retries without touching the immutable release or expired artifact",
+  () => {
+    const f = fixture({ failPublish: "@hyperlogue/r3-darwin-x64", commitBeforeFailure: true });
+    expect(f.run().failed).toBe("Publish platform binary packages");
+    const first = f.state();
+    expect(Object.keys(first.published)).toHaveLength(2);
+    expect(f.run(true).failed).toBeUndefined();
+    const retried = f.state();
+    expect(retried.release).toEqual(first.release);
+    expect(retried.calls.filter((c) => c.startsWith("gh release create"))).toHaveLength(1);
+    expect(retried.calls.some((c) => c.startsWith("gh release upload"))).toBe(false);
+    expect(retried.calls.filter((c) => c.startsWith("publish "))).toHaveLength(5);
+    for (const platform of platforms) {
+      expect(retried.published[`@hyperlogue/r3-${platform}@1.2.3`]).toBe(
+        first.release![`r3-${platform}`],
+      );
+    }
+    expect(Object.keys(retried.published).at(-1)).toBe("@hyperlogue/r3@1.2.3");
+    expect(f.run(true).failed).toBeUndefined();
+    expect(f.state().calls.filter((c) => c.startsWith("publish "))).toHaveLength(5);
+  },
+  SUBPROCESS_TEST_TIMEOUT,
+);
 
-test("an existing release supplies npm bytes without a build artifact", () => {
-  const f = fixture({ release: assets });
-  expect(f.run(true).failed).toBeUndefined();
-  expect(f.state().calls.some((c) => /^gh release (create|upload)/.test(c))).toBe(false);
-  for (const platform of platforms) {
-    expect(f.state().published[`@hyperlogue/r3-${platform}@1.2.3`]).toBe(assets[`r3-${platform}`]);
-  }
-});
+test(
+  "an existing release supplies npm bytes without a build artifact",
+  () => {
+    const f = fixture({ release: assets });
+    expect(f.run(true).failed).toBeUndefined();
+    expect(f.state().calls.some((c) => /^gh release (create|upload)/.test(c))).toBe(false);
+    for (const platform of platforms) {
+      expect(f.state().published[`@hyperlogue/r3-${platform}@1.2.3`]).toBe(
+        assets[`r3-${platform}`],
+      );
+    }
+  },
+  SUBPROCESS_TEST_TIMEOUT,
+);
 
-test("a launcher failure retries after skipping all published platforms", () => {
-  const f = fixture({ release: assets, failPublish: "@hyperlogue/r3" });
-  expect(f.run(true).failed).toBe("Publish npm launcher");
-  expect(f.run(true).failed).toBeUndefined();
-  expect(f.state().calls.filter((c) => c.startsWith("publish @hyperlogue/r3-"))).toHaveLength(4);
-  expect(Object.keys(f.state().published)).toHaveLength(5);
-});
+test(
+  "a launcher failure retries after skipping all published platforms",
+  () => {
+    const f = fixture({ release: assets, failPublish: "@hyperlogue/r3" });
+    expect(f.run(true).failed).toBe("Publish npm launcher");
+    expect(f.run(true).failed).toBeUndefined();
+    expect(f.state().calls.filter((c) => c.startsWith("publish @hyperlogue/r3-"))).toHaveLength(4);
+    expect(Object.keys(f.state().published)).toHaveLength(5);
+  },
+  SUBPROCESS_TEST_TIMEOUT,
+);
 
 test.each([403, 500])("GitHub API failure %i stops before publication", (apiStatus) => {
   const f = fixture({ apiStatus });
@@ -240,10 +258,16 @@ test("a missing published asset cannot fall back to leftover build bytes", () =>
   expect(f.state().published).toEqual({});
 });
 
-test("prerelease flags and changelog notes survive the combined publication", () => {
-  const f = fixture({}, "1.2.3-rc.1");
-  expect(f.run().failed).toBeUndefined();
-  expect(f.state().calls.find((c) => c.startsWith("gh release create"))).toContain("--prerelease");
-  expect(f.state().calls.find((c) => c.includes("--tag"))).toContain("--tag next");
-  expect(readFileSync(join(f.dir, "temp/relnotes.md"), "utf8").trim()).toBe("Release notes.");
-});
+test(
+  "prerelease flags and changelog notes survive the combined publication",
+  () => {
+    const f = fixture({}, "1.2.3-rc.1");
+    expect(f.run().failed).toBeUndefined();
+    expect(f.state().calls.find((c) => c.startsWith("gh release create"))).toContain(
+      "--prerelease",
+    );
+    expect(f.state().calls.find((c) => c.includes("--tag"))).toContain("--tag next");
+    expect(readFileSync(join(f.dir, "temp/relnotes.md"), "utf8").trim()).toBe("Release notes.");
+  },
+  SUBPROCESS_TEST_TIMEOUT,
+);

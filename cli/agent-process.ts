@@ -143,7 +143,7 @@ export class AgentProcesses {
         if (output === undefined) return;
         for (const line of output.split("\n")) {
           const match =
-            /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w+\s+\w+\s+\d+\s+\d+:\d+:\d+\s+\d+)\s+(.+)$/.exec(
+            /^\s*(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(\w+\s+\w+\s+\d+\s+\d+:\d+:\d+\s+\d+)\s+(.+)$/.exec(
               line,
             );
           if (!match) return;
