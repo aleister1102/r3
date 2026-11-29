@@ -668,11 +668,32 @@ md.core.ruler.push("heading_slugs", (state) => {
   return true;
 });
 
+function readFrontMatter(source: string) {
+  const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(source);
+  if (!opening) return;
+  const rest = source.slice(opening[0].length);
+  const closing = /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m.exec(rest);
+  if (!closing) return;
+  const yaml = rest.slice(0, closing.index);
+  const body = rest.slice(closing.index + closing[0].length);
+  if (/^(?:[ \t]*(?:#[^\r\n]*)?(?:\r?\n|$))*$/.test(yaml)) return { body, html: "" };
+  try {
+    const metadata: unknown = Bun.YAML.parse(yaml);
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return;
+    // Display the original spelling without turning values into links or expanding aliases.
+    const html = `<details><summary>Metadata</summary><pre><code>${escapeHtml(yaml)}</code></pre></details>\n`;
+    return { body, html };
+  } catch {
+    return;
+  }
+}
+
 // Parse once, prepare asynchronous fence highlights on those tokens, then
 // render. Relative links stay native; rendered targets never carry source maps.
 export async function renderPublishedMarkdown(source: string): Promise<string> {
   const env = {};
-  const tokens = md.parse(source, env);
+  const frontMatter = readFrontMatter(source);
+  const tokens = md.parse(frontMatter?.body ?? source, env);
   await highlightFences(tokens);
-  return md.renderer.render(tokens, md.options, env);
+  return (frontMatter?.html ?? "") + md.renderer.render(tokens, md.options, env);
 }
