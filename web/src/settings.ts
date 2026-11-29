@@ -49,6 +49,13 @@ const diffLayout = persistedStore<DiffLayout>("r3-diff-layout", {
 export const setDiffLayout = diffLayout.set;
 export const useDiffLayout = diffLayout.use;
 
+const wrapLines = persistedStore<boolean>("r3-wrap-lines", {
+  load: (raw) => raw !== "0",
+  save: (on) => (on ? null : "0"),
+});
+export const toggleWrapLines = () => wrapLines.set(!wrapLines.get());
+export const useWrapLines = wrapLines.use;
+
 const font = persistedStore<number>("r3-font-size", {
   load: (raw) => clampFont(Number(raw) || FONT_DEFAULT),
   onSet: (px) => document.documentElement.style.setProperty("--r3-font-size", `${px}px`),

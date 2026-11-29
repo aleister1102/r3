@@ -27,7 +27,7 @@ import { FileBrowser } from "../components/FileBrowser.tsx";
 import { FileCard, type FoldSignal } from "../components/FileCard.tsx";
 import { MessageProse } from "../components/Message.tsx";
 import { NotificationProvider } from "../components/Notifications.tsx";
-import { DiffLayoutToggle, PaneToolbar } from "../components/PaneToolbar.tsx";
+import { DiffLayoutToggle, PaneToolbar, WrapToggle } from "../components/PaneToolbar.tsx";
 import { SourceCode } from "../components/SourceCode.tsx";
 import { useTheme } from "../hooks.ts";
 import { initializeLocale } from "../i18n.ts";
@@ -39,6 +39,7 @@ import {
   useDiffLayout,
   useDiscussionMode,
 } from "../settings.ts";
+import type { DiffFileChange } from "../types.ts";
 import { Button, Pill } from "../ui.tsx";
 import { useScrollSpy } from "../useScrollSpy.ts";
 import { useSyntaxPalette } from "../useSyntaxPalette.ts";
@@ -95,10 +96,56 @@ const sections = [
   ["threads-cards", "Thread card gallery"],
   ["comparison", "Compare fixes"],
   ["content", "Files & diffs"],
+  ["wrap", "Wrapped long lines"],
   ["protection", "Preview protection"],
   ["controls", "Controls & typography"],
 ] as const;
 
+const LONG_TEXT = `const message = "${"a long line that keeps going and going ".repeat(12)}";`;
+const sampleLine = (text: string) => ({ text, html: text });
+const WRAP_SOURCE = {
+  lines: ["// A short line", LONG_TEXT, "export {};"].map((text, i) => ({
+    lineNo: i + 1,
+    ...sampleLine(text),
+  })),
+};
+const WRAP_DIFF: DiffFileChange = {
+  oldPath: "long.ts",
+  newPath: "long.ts",
+  path: "long.ts",
+  status: "modified",
+  binary: false,
+  additions: 2,
+  deletions: 1,
+  lines: [
+    { type: "context", oldLine: 1, newLine: 1, ...sampleLine("// A short line") },
+    { type: "del", oldLine: 2, newLine: null, ...sampleLine(LONG_TEXT) },
+    { type: "add", oldLine: null, newLine: 2, ...sampleLine(LONG_TEXT.replace("going", "went")) },
+    { type: "add", oldLine: null, newLine: 3, ...sampleLine("// Another short line") },
+  ],
+};
+
+function WrapSample() {
+  const layout = useDiffLayout();
+  const style = useSyntaxPalette("github");
+  return (
+    <div style={style} className="border border-neutral-300 dark:border-neutral-700">
+      <div className="flex items-center gap-1 border-b border-neutral-300 px-1.5 py-1 dark:border-neutral-700">
+        <WrapToggle />
+        <DiffLayoutToggle />
+      </div>
+      <SourceCode data={WRAP_SOURCE} path="long.ts" regions={[]} onPickLines={() => undefined} />
+      <DiffView
+        patch={{ seq: 1, files: [WRAP_DIFF] }}
+        currentPath="long.ts"
+        layout={layout}
+        isViewed={() => false}
+        toggle={() => undefined}
+        onPickLines={() => undefined}
+      />
+    </div>
+  );
+}
 function ComparisonShowcase() {
   const { data } = useQuery({
     queryKey: ["artifact", "artifact_weekend"],
@@ -565,6 +612,14 @@ function Showcase() {
             ))}
           </div>
           <Content key={kind} kind={kind} announce={setNotice} />
+        </Section>
+        <Section id="wrap">
+          <p className="text-sm text-neutral-500">
+            Long lines wrap inside the pane while line numbers stay on each line’s first row. The
+            toggle is the same browser preference as the toolbar’s. Split diffs keep both halves
+            aligned row by row.
+          </p>
+          <WrapSample />
         </Section>
         <Section id="protection">
           <Protection />

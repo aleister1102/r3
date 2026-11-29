@@ -24,6 +24,7 @@ export type KeyId =
   | "versionNext"
   | "versionPrev"
   | "layoutToggle"
+  | "wrapToggle"
   | "panelHide"
   | "panelToggle";
 
@@ -88,6 +89,7 @@ export const KEYMAP: readonly Binding[] = [
   { id: "versionNext", keys: [">"], label: "common.nextDiffRoundVersion", group: "View" },
   { id: "versionPrev", keys: ["<"], label: "common.previousDiffRoundVersion", group: "View" },
   { id: "layoutToggle", keys: ["\\"], label: "common.unifiedSideBySide", group: "View" },
+  { id: "wrapToggle", keys: ["w"], label: "common.wrapLongLines", group: "View" },
   // ArtifactView toggles the desktop dock or the mobile discussion sheet.
   { id: "panelToggle", keys: ["p"], label: "common.showHideDiscussionPanel", group: "View" },
   { id: "panelHide", keys: ["Escape"], label: "common.hideDiscussionPanel", group: "View" },

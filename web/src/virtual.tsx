@@ -94,7 +94,9 @@ type BlockVirtualizerOptions = Omit<
 
 function useBlockVirtualizer(options: BlockVirtualizerOptions): Virtualizer<HTMLElement, Element> {
   const [, bump] = useState(0);
-  const windowRef = useRef<[number, number]>([0, -1]);
+  // [first, last, total]: measured rows change the total (and the spacers) without
+  // moving the block window, so that must re-render too.
+  const windowRef = useRef<[number, number, number]>([0, -1, 0]);
   const resolved: VirtualizerOptions<HTMLElement, Element> = {
     observeElementRect,
     observeElementOffset,
@@ -102,11 +104,13 @@ function useBlockVirtualizer(options: BlockVirtualizerOptions): Virtualizer<HTML
     ...options,
     onChange: (v) => {
       const r = v.range;
-      const next: [number, number] = r
+      const [first, last] = r
         ? blockRange(r.startIndex, r.endIndex, v.options.overscan, v.options.count)
         : [0, -1];
-      if (next[0] === windowRef.current[0] && next[1] === windowRef.current[1]) return;
-      windowRef.current = next;
+      const total = v.getTotalSize();
+      const prev = windowRef.current;
+      if (first === prev[0] && last === prev[1] && total === prev[2]) return;
+      windowRef.current = [first, last, total];
       bump((n) => n + 1);
     },
   };
@@ -252,6 +256,7 @@ export function VirtualLines({
   className,
   scrollKey,
   resolveIndex,
+  wrapped,
 }: {
   count: number;
   itemKey: (index: number) => string | number;
@@ -259,6 +264,8 @@ export function VirtualLines({
   className?: string;
   scrollKey?: string;
   resolveIndex?: (line: number, side: DiffSide | null) => number | null;
+  // Rows wrap and have per-row heights: measure them instead of assuming one line.
+  wrapped?: boolean;
 }) {
   const pane = useContext(VirtualPaneContext);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -311,18 +318,27 @@ export function VirtualLines({
       if (options.adjustments == null) return;
       elementScroll(offset, options, instance);
     },
-    // Every row is one mono line whose height is text-xs's 1rem line-height = the
-    // root font size, so a FIXED size is exact for all of them (callers keep their
-    // rows uniform — a diff's hunk separator is sized like a code row). Deliberately
-    // NO measureElement: measuring a row while its file is folded (clipped inside a
-    // 0-height Collapse) reports a bogus height and poisons scrollToIndex.
+    // Unwrapped rows are one mono line whose height is text-xs's 1rem line-height =
+    // the root font size, so a FIXED size is exact for all of them (callers keep
+    // their rows uniform — a diff's hunk separator is sized like a code row).
+    // Unwrapped rows are deliberately not measured: measuring a row while its file
+    // is folded reports a bogus height and poisons the offsets.
     estimateSize: () => fontSize,
+    // Wrapped rows are measured via their wrapper (a hidden/clipped zero height
+    // falls back to one line rather than poisoning the offsets).
+    measureElement: wrapped ? (el) => el.getBoundingClientRect().height || fontSize : undefined,
     // Read back by blockExtractor/onChange (via `options.overscan`) — the block
     // math is the only consumer; nothing here uses the default extractor.
     overscan: OVERSCAN,
     scrollMargin,
     getItemKey: itemKey,
   });
+
+  // A mode flip must not reuse the other mode's cached row heights.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `wrapped` is the trigger
+  useLayoutEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, wrapped]);
 
   // Register scroll-to-line so ArtifactView can reach a virtualized-away row.
   useEffect(() => {
@@ -346,13 +362,17 @@ export function VirtualLines({
       // converges as an unfolding file settles. Where in the pane the line lands
       // is `align`'s call (leadFor above); unset = ~30% down.
       const rowTop = c.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop;
-      const target = rowTop + idx * fontSize - leadFor(s, fontSize, opts?.align);
+      // Wrapped rows differ in height: use the measured (or estimated) offset.
+      const within = wrapped
+        ? (virtualizer.getOffsetForIndex(idx, "start")?.[0] ?? 0) - virtualizer.options.scrollMargin
+        : idx * fontSize;
+      const target = rowTop + within - leadFor(s, fontSize, opts?.align);
       s.scrollTo({ top: Math.max(0, target) });
       return true;
     };
     pane.register(scrollKey, fn);
     return () => pane.register(scrollKey, null);
-  }, [pane, scrollKey, enabled, resolveIndex, count, scrollEl, fontSize]);
+  }, [pane, scrollKey, enabled, resolveIndex, count, scrollEl, fontSize, wrapped, virtualizer]);
 
   if (!enabled) {
     return (
@@ -374,11 +394,18 @@ export function VirtualLines({
   return (
     <div ref={containerRef} className={className}>
       <div aria-hidden style={{ height: topPad }} />
-      {items.map((vi) => (
-        // Fixed-size rows, so no measure wrapper — the caller's row (already
-        // min-w-full) renders straight into the flow between the spacers.
-        <Fragment key={vi.key}>{renderRow(vi.index)}</Fragment>
-      ))}
+      {items.map((vi) =>
+        wrapped ? (
+          // Wrapped rows are measured: the wrapper's height is the row's height.
+          <div key={vi.key} data-index={vi.index} ref={virtualizer.measureElement}>
+            {renderRow(vi.index)}
+          </div>
+        ) : (
+          // Fixed-size rows, so no measure wrapper — the caller's row (already
+          // min-w-full) renders straight into the flow between the spacers.
+          <Fragment key={vi.key}>{renderRow(vi.index)}</Fragment>
+        ),
+      )}
       <div aria-hidden style={{ height: bottomPad }} />
     </div>
   );

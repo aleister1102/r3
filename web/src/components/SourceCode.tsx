@@ -7,9 +7,11 @@ import {
   useGutterDrag,
 } from "../gutter.ts";
 import { type Region, regionAt } from "../highlights.ts";
+import { useWrapLines } from "../settings.ts";
 import type { DiffSide, RenderedFileLine } from "../types.ts";
 import { cn, useHtml } from "../ui.tsx";
 import { fileScrollKey, VirtualLines } from "../virtual.tsx";
+import { CODE_TEXT, SOURCE_GRID, wrapClass } from "../wrap-classes.ts";
 
 // Stable primitive props keep gutter drags from rendering unaffected rows.
 const LineRow = memo(function LineRow({
@@ -28,16 +30,14 @@ const LineRow = memo(function LineRow({
   // Stable `{__html}` wrapper so React 19 doesn't re-set innerHTML (wiping a
   // selection) when the row re-renders on a gutter `selected` flip.
   const html = useHtml(ln.html || "&nbsp;");
+  const wrap = useWrapLines();
   return (
     <div
       // Below md the single 3.5rem gutter compresses to 2.5rem (with px tightened
       // to 1) to give the code more of a phone's width; a 4-digit line number
       // still fits. The gutter pins at left-0, so there's no derived left offset to
       // follow (unlike DiffView's two-column new-side pin).
-      className={cn(
-        "grid min-w-full grid-cols-[3.5rem_1fr] font-mono text-xs max-md:grid-cols-[2.5rem_1fr]",
-        fbId && "r3-threads-region",
-      )}
+      className={cn(wrapClass(SOURCE_GRID, wrap), fbId && "r3-threads-region")}
       data-line={ln.lineNo}
       data-side="new"
       data-fb-id={fbId}
@@ -60,7 +60,7 @@ const LineRow = memo(function LineRow({
       <code
         data-source-text
         data-empty={ln.text === "" || undefined}
-        className="shiki-code px-2 whitespace-pre"
+        className={wrapClass(CODE_TEXT, wrap)}
         dangerouslySetInnerHTML={html}
       />
     </div>
@@ -89,15 +89,17 @@ export function SourceCode({
     () => (regions.length === 0 ? regions : regions.filter((r) => r.file === path)),
     [regions, path],
   );
+  const wrap = useWrapLines();
   return (
-    <div className="shiki-surface overflow-x-auto">
+    <div className={cn("shiki-surface", !wrap && "overflow-x-auto")}>
       {/* One horizontal scrollbar per file: rows share a max-content wrapper (so it
           grows to the widest MOUNTED line) and each row is min-w-full (so short rows
           span the full scroll width). VirtualLines mounts only the on-screen window;
           a files review's lines are contiguous from 1, so index === lineNo - 1 (the
           default resolveIndex) drives scroll-to-line. See DiffView for the same. */}
       <VirtualLines
-        className="min-w-max"
+        className={wrap ? undefined : "min-w-max"}
+        wrapped={wrap}
         count={data.lines.length}
         itemKey={(i) => data.lines[i].lineNo}
         scrollKey={scrollKey ?? fileScrollKey(null, path)}

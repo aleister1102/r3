@@ -394,6 +394,7 @@
     "totalsAboveDescribeTheCurrentLibraryActivity": "Totals above describe the current library. Activity remains after deletion. Content size excludes disk overhead.{{stats_completeSince_t_Earlier_history_co}}",
     "unableToPrepareImage": "Unable to prepare image",
     "unifiedSideBySide": "Unified / side-by-side",
+    "wrapLongLines": "Wrap long lines",
     "versionUnavailable": "Version {{selected}} unavailable",
     "view": "View",
     "viewSavedFrame": "View saved frame",
@@ -830,6 +831,7 @@
     "previousFile": "Previous file ([)",
     "switchToSideBySideDiff": "Switch to side-by-side diff (\\)",
     "switchToUnifiedDiff": "Switch to unified diff (\\)",
+    "toggleLineWrap": "Toggle line wrap (w)",
     "unfoldAllFiles": "Unfold all files"
   },
   "previewProtection": {
