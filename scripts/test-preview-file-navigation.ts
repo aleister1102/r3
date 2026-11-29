@@ -253,6 +253,55 @@ try {
       "Source document",
     );
     await eventually(() => targetVisible(""), "native replacement hands off its fragment");
+    if (width === 1400) {
+      await page.evaluate(
+        `window.dispatchEvent(new KeyboardEvent('keydown', {key:'f', bubbles:true}))`,
+      );
+      await eventually(
+        () => page.evaluate("!!document.querySelector('.r3-file-picker input')"),
+        "file picker opens",
+      );
+      await page.command("Input.insertText", { text: "b.md" });
+      await page.command("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "Enter",
+        code: "Enter",
+      });
+      await page.command("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter" });
+      const pane = `document.querySelector('[data-artifact-content]')`;
+      const position = () => page.evaluate<number>(`${pane}.scrollTop`);
+      const point = await eventually(
+        () =>
+          page.evaluate<{ x: number; y: number } | null>(`(() => {
+        const pane = ${pane};
+        const card = pane.querySelector('[data-file="b.md"]');
+        const p = pane.getBoundingClientRect();
+        const sticky = parseFloat(getComputedStyle(pane).getPropertyValue('--pane-sticky-h')) || 0;
+        if (Math.abs(card.getBoundingClientRect().top - p.top - sticky) > 2) return null;
+        const x = p.left + p.width / 2, y = p.top + p.height / 2;
+        return document.elementFromPoint(x, y) === card.querySelector('iframe') ? { x, y } : null;
+      })()`),
+        "picker jump lands on the long rendered document",
+      );
+      const before = await position();
+      await page.command("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        ...point,
+        deltaX: 0,
+        deltaY: 600,
+      });
+      await eventually(
+        async () => (await position()) > before + 300,
+        "wheel scrolls through the preview",
+      );
+      await page.evaluate(`(() => {
+        const {promise, resolve} = Promise.withResolvers();
+        ${pane}.append(document.createComment('layout update'));
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+        return promise;
+      })()`);
+      assert((await position()) > before + 300, "layout updates preserve the reader's scroll");
+    }
     await browser.send("Target.closeTarget", { targetId });
     await browser.send("Target.disposeBrowserContext", { browserContextId });
   }
