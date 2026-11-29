@@ -165,10 +165,21 @@ try {
         return false;
       }
     };
-    const follow = async (href: string, search: string) => {
+    const follow = async (href: string, search: string, growSource = false) => {
       await source.evaluate(
         `document.querySelector(${JSON.stringify(`a[href="${href}"]`)}).click()`,
       );
+      if (growSource) {
+        // Stand-in for late content (e.g. an image) growing the source above the
+        // destination after the jump's first frames but before the destination loads.
+        await Bun.sleep(400);
+        await page.evaluate(`(() => {
+          const spacer = document.createElement('div');
+          spacer.style.height = '1500px';
+          document.querySelector('[data-file="a.md"]').append(spacer);
+        })()`);
+        await Bun.sleep(200);
+      }
       releaseDestinationRead?.();
       await eventually(() => targetVisible(search), `destination heading for ${href}`);
       assert.equal(
@@ -182,7 +193,7 @@ try {
         "handoff only scrolls the stack",
       );
     };
-    await follow("b.md#target", "");
+    await follow("b.md#target", "", true);
     await page.evaluate(
       'document.querySelector(\'[data-file="b.md"] button[title="Collapse"]\').click()',
     );

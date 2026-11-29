@@ -809,15 +809,19 @@ function Workspace({
     setFold({ mode: "unfold", path: selectedPath, nonce });
   }, [ready, detail.kind, positionKey, paths, path]);
   const finishCodeJump = useCallback((nonce: number) => {
-    if (jumpNonce.current !== nonce) return;
+    if (jumpNonce.current !== nonce) return false;
+    let handedOff = false;
     if (pendingRenderedJump.current?.nonce === nonce) {
       setRenderedJump(pendingRenderedJump.current);
       pendingRenderedJump.current = null;
+      handedOff = true;
     }
     if (pendingRenderedNavigation.current?.nonce === nonce) {
       setRenderedNavigation(pendingRenderedNavigation.current);
       pendingRenderedNavigation.current = null;
+      handedOff = true;
     }
+    return handedOff;
   }, []);
   useArtifactCodeJump({
     scopeRef: paneRef,
