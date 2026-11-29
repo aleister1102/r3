@@ -31,6 +31,42 @@ export function scrollPreviewQuote(iframe: HTMLIFrameElement, value: unknown): v
   }
 }
 
+// Breathing room between the sticky controls and an interior fragment target.
+export const FRAGMENT_GAP = 8;
+
+// A fitted document's own viewport is the whole document, so its fragment
+// scroll must be performed on the surrounding file stack. `top` is the
+// target's offset from the document top. The first heading in a document
+// (`first`) lands with the card header flush under the sticky toolbar; any
+// other target sits just below the toolbar and card header.
+export function scrollPreviewFragment(iframe: HTMLIFrameElement, value: unknown): void {
+  if (!value || typeof value !== "object") return;
+  const { top, first } = value as { top?: unknown; first?: unknown };
+  if (typeof top !== "number" || !Number.isFinite(top) || top < 0) return;
+  const header = iframe.closest("[data-file]")?.querySelector("[data-file-header]");
+  for (let node = iframe.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (
+      style.overflowY === "visible" ||
+      style.overflowY === "clip" ||
+      node.scrollHeight <= node.clientHeight
+    )
+      continue;
+    const inset =
+      (Number.parseFloat(style.getPropertyValue("--pane-sticky-h")) || 0) +
+      (header?.getBoundingClientRect().height ?? 0);
+    node.scrollBy({
+      top:
+        iframe.getBoundingClientRect().top +
+        (first === true ? 0 : top - FRAGMENT_GAP) -
+        node.getBoundingClientRect().top -
+        node.clientTop -
+        inset,
+      behavior: "instant",
+    });
+  }
+}
+
 // A full-height iframe's viewport is the document, but its comment controls
 // belong in the portion exposed by the surrounding file stack.
 export function observePreviewViewport(

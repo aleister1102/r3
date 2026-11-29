@@ -49,7 +49,14 @@ export function installMarkdownDocument(
           return;
         }
         stop();
-        target.scrollIntoView();
+        if (message.display?.fitContent) {
+          const heading = document.querySelector("h1, h2, h3, h4, h5, h6");
+          connection.send({
+            type: "r3-preview-fragment",
+            top: target.getBoundingClientRect().top + scrollY,
+            first: target === heading,
+          });
+        } else target.scrollIntoView();
       };
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(scroll);

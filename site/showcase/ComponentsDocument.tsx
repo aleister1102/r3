@@ -6,7 +6,7 @@ import { useLocale } from "../../web/src/i18n.ts";
 import { keysSuspended } from "../../web/src/keys.ts";
 import { previewLocator, previewSelectionPosition } from "../../web/src/preview-bridge.ts";
 import { previewLabels } from "../../web/src/preview-labels.ts";
-import { observePreviewViewport } from "../../web/src/preview-viewport.ts";
+import { observePreviewViewport, scrollPreviewFragment } from "../../web/src/preview-viewport.ts";
 import { componentDocument } from "./component-document.ts";
 
 // The authored sample runs separately; annotation visuals and interaction come
@@ -102,6 +102,9 @@ export function ComponentsDocument(
             message.height <= MAX_RENDERED_HEIGHT
           )
             setHeight(Math.ceil(message.height));
+        } else if (message.type === "r3-preview-fragment") {
+          if (props.active !== false && fitContent && iframe.current)
+            scrollPreviewFragment(iframe.current, message);
         } else if (message.type === "r3-preview-located" && message.nonce === props.jump?.nonce) {
           if (["anchored", "ambiguous", "unplaced"].includes(message.state))
             props.onLocated?.(message.state);

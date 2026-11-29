@@ -35,7 +35,19 @@ export function installPreviewNavigation(
       const target = fragment
         ? (document.getElementById(fragment) ?? document.getElementsByName(fragment)[0])
         : document.body;
-      target?.scrollIntoView({ block: fragment ? "center" : "start", inline: "nearest" });
+      if (!target) return;
+      if (fragment && message.display?.fitContent) {
+        // A fitted document cannot scroll itself; its file stack positions the
+        // heading below the sticky controls (or flush for the first heading).
+        const heading = document.querySelector("h1, h2, h3, h4, h5, h6");
+        connection.send({
+          type: "r3-preview-fragment",
+          top: target.getBoundingClientRect().top + scrollY,
+          first: target === heading,
+        });
+        return;
+      }
+      target.scrollIntoView({ block: fragment ? "center" : "start", inline: "nearest" });
     });
   });
   window.addEventListener("click", (event) => {
