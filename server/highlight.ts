@@ -570,6 +570,22 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
 // Do not promote filenames or bare domains into external links. Explicit links
 // retain native URLs and are constrained by the preview host's resource policy.
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+// Hide standalone author comments without enabling raw HTML or stripping code examples.
+const COMMENT_LINE_RE = /^<!--(?!-?>)(?:(?!-->).)*-->[ \t]*$/;
+md.block.ruler.before(
+  "paragraph",
+  "comment_marker",
+  (state, startLine, _endLine, silent) => {
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    const start = state.bMarks[startLine] + state.tShift[startLine];
+    const line = state.src.slice(start, state.eMarks[startLine]);
+    if (!COMMENT_LINE_RE.test(line)) return false;
+    if (silent) return true;
+    state.line = startLine + 1;
+    return true;
+  },
+  { alt: ["paragraph", "blockquote"] },
+);
 const REMOTE_URL_RE = /^(?!data:)[a-z][a-z0-9+.-]*:|^\/\//i;
 
 // Remote images become links rather than making a request on document load.

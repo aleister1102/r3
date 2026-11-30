@@ -11,7 +11,7 @@ const testRoot = mkdtempSync(join(tmpdir(), "r3-highlight-test-"));
 process.env.R3_DB = join(testRoot, "r3.sqlite");
 process.env.XDG_CONFIG_HOME = join(testRoot, "config");
 
-const { tokensToLineHtml } = await import("./highlight.ts");
+const { tokensToLineHtml, renderPublishedMarkdown } = await import("./highlight.ts");
 
 afterAll(() => {
   rmSync(testRoot, { recursive: true, force: true });
@@ -131,5 +131,41 @@ describe("tokensToLineHtml", () => {
       '<span class="sl1 sd1">a&lt;b&amp;c&quot;d</span>',
     );
     expect(tokensToLineHtml([tok("<a>", FG), tok("&b", FG)], PAL)).toBe("&lt;a&gt;&amp;b");
+  });
+});
+
+describe("renderPublishedMarkdown comment marker lines", () => {
+  test("drops standalone comment lines but keeps literal and nested text", async () => {
+    const html = await renderPublishedMarkdown(
+      [
+        "before",
+        "<!-- contract:schema-coverage -->",
+        "| Field | Required |",
+        "| --- | --- |",
+        "| method | yes |",
+        "<!-- /contract:schema-coverage -->",
+        "",
+        "  <!-- indented marker -->",
+        "",
+        "    <!-- code -->",
+        "",
+        "```",
+        "<!-- fenced -->",
+        "```",
+        "",
+        "inline `<!-- span -->` and text <!-- mid -->",
+        "",
+        "<!-- a --> trailing <b>raw</b>",
+      ].join("\n"),
+    );
+    expect(html).not.toContain("contract:schema-coverage");
+    expect(html).toContain("<td>method</td>");
+    expect(html).not.toContain("indented marker");
+    expect(html).toContain("&lt;!-- code --&gt;");
+    expect(html).toContain("&lt;!-- fenced --&gt;");
+    expect(html).toContain("&lt;!-- span --&gt;");
+    expect(html).toContain("&lt;!-- mid --&gt;");
+    expect(html).toContain("&lt;!-- a --&gt; trailing &lt;b&gt;raw&lt;/b&gt;");
+    expect(html).not.toContain("<b>");
   });
 });
