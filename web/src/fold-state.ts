@@ -1,7 +1,8 @@
 const STORAGE_KEY = "r3-fold-state-1";
 const LIMIT = 1024;
 
-export const foldKey = (artifact: string, version: number, kind: "diff" | "file", path: string) =>
+export type FoldKind = "diff" | "file" | "dir";
+export const foldKey = (artifact: string, version: number, kind: FoldKind, path: string) =>
   JSON.stringify([artifact, version, kind, path]);
 
 // File-card open/closed states, kept for the tab session so a reload restores

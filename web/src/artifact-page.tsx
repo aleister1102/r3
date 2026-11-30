@@ -1036,6 +1036,8 @@ function Workspace({
           <FileBrowser
             files={paths}
             defaultCollapsed={detail.kind === "files" && paths.length === 1}
+            foldArtifact={detail.id}
+            foldVersion={version?.seq}
             viewed={viewedPaths}
             activePath={currentPath}
             onSelect={selectFile}

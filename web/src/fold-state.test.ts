@@ -32,6 +32,20 @@ test("explicit fold states round-trip, are scoped, and are forgotten per artifac
   expect(new FoldStates(m.storage).get(b)).toBe(true);
 });
 
+test("directory folds are keyed by full path, artifact and version", () => {
+  const key = (version: number, path: string) => foldKey("artifact_a", version, "dir", path);
+  expect(key(1, "src/ui")).not.toBe(key(1, "docs/ui"));
+  expect(key(1, "src/ui")).not.toBe(key(2, "src/ui"));
+  expect(key(1, "src/ui")).not.toBe(foldKey("artifact_a", 1, "file", "src/ui"));
+  const m = memory();
+  const folds = new FoldStates(m.storage);
+  folds.set(key(1, "src/ui"), false);
+  folds.flush();
+  const restored = new FoldStates(m.storage);
+  expect(restored.get(key(1, "src/ui"))).toBe(false);
+  expect(restored.get(key(1, "docs/ui"))).toBeUndefined();
+});
+
 test("missing, throwing or corrupt storage is harmless", () => {
   const throwing = new FoldStates(() => {
     throw new Error("denied");

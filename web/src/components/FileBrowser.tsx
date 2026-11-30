@@ -1,6 +1,7 @@
-import { memo, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { readDisplayPreference, writeDisplayPreference } from "../display-storage.ts";
 import { compareFilePaths } from "../file-order.ts";
+import { foldKey, foldStates } from "../fold-state.ts";
 import { useTranslation } from "../i18n.ts";
 import { useFontSize } from "../settings.ts";
 
@@ -87,6 +88,53 @@ function FileLink({
   );
 }
 
+interface FoldScope {
+  artifact: string;
+  version: number;
+}
+
+// One directory row plus its children. The open state starts from the stored
+// choice for this exact directory path (see fold-state.ts) and is recorded
+// only when the reader toggles it; the default is open. Remounting on a new
+// scope key (another artifact or version) re-reads the stored state.
+function TreeFolder({
+  stateKey,
+  label,
+  indent,
+  children,
+}: {
+  stateKey: string | undefined;
+  label: string;
+  indent: { paddingLeft: string };
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(() => foldStates.get(stateKey) ?? true);
+  return (
+    <div>
+      {/* The indent rides a wrapper, exactly like the file rows below: an
+          inline paddingLeft on the button itself would beat its own px-1.5
+          and pull every dir 0.375rem left of the files beside it. */}
+      <div style={indent}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            foldStates.set(stateKey, !open);
+            setOpen(!open);
+          }}
+          className="flex w-full items-center gap-1 rounded px-1.5 py-1 text-left text-[0.6875rem] text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
+        >
+          {/* size-2.5 + gap-1 = the file rows' w-2 tick + gap-1.5, so dir
+              labels and file names share a left edge. */}
+          <FoldTriangle open={open} className="size-2.5" />
+          <span className="truncate font-medium">{label}/</span>
+        </button>
+      </div>
+      <Collapse open={open}>{children}</Collapse>
+    </div>
+  );
+}
+
 function TreeDir({
   node,
   prefix,
@@ -94,6 +142,7 @@ function TreeDir({
   viewed,
   activePath,
   onSelect,
+  foldScope,
 }: {
   node: DirNode;
   prefix: string;
@@ -101,8 +150,8 @@ function TreeDir({
   viewed: Set<string>;
   activePath: string | null;
   onSelect: (p: string) => void;
+  foldScope: FoldScope | undefined;
 }) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // Sorted per node, not per render: the scroll-spy re-renders this tree on
   // every activePath change while you scroll, and a deep review would re-sort
   // every directory on the way down each time. The node is rebuilt only when
@@ -115,42 +164,28 @@ function TreeDir({
     <div>
       {dirNames.map((name) => {
         const { label, node: child } = collapseChain(name, node.dirs.get(name)!);
-        const full = prefix ? `${prefix}/${label}` : label;
-        const isCollapsed = collapsed.has(label);
+        // The full path, not the label: sibling branches may reuse a name.
+        const dirPath = prefix ? `${prefix}/${label}` : label;
+        const stateKey = foldScope
+          ? foldKey(foldScope.artifact, foldScope.version, "dir", dirPath)
+          : undefined;
         return (
-          <div key={full}>
-            {/* The indent rides a wrapper, exactly like the file rows below: an
-                inline paddingLeft on the button itself would beat its own px-1.5
-                and pull every dir 0.375rem left of the files beside it. */}
-            <div style={pad(depth)}>
-              <button
-                type="button"
-                onClick={() =>
-                  setCollapsed((s) => {
-                    const n = new Set(s);
-                    n.has(label) ? n.delete(label) : n.add(label);
-                    return n;
-                  })
-                }
-                className="flex w-full items-center gap-1 rounded px-1.5 py-1 text-left text-[0.6875rem] text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800/60"
-              >
-                {/* size-2.5 + gap-1 = the file rows' w-2 tick + gap-1.5, so dir
-                    labels and file names share a left edge. */}
-                <FoldTriangle open={!isCollapsed} className="size-2.5" />
-                <span className="truncate font-medium">{label}/</span>
-              </button>
-            </div>
-            <Collapse open={!isCollapsed}>
-              <TreeDir
-                node={child}
-                prefix={full}
-                depth={depth + 1}
-                viewed={viewed}
-                activePath={activePath}
-                onSelect={onSelect}
-              />
-            </Collapse>
-          </div>
+          <TreeFolder
+            key={stateKey ?? dirPath}
+            stateKey={stateKey}
+            label={label}
+            indent={pad(depth)}
+          >
+            <TreeDir
+              node={child}
+              prefix={dirPath}
+              depth={depth + 1}
+              viewed={viewed}
+              activePath={activePath}
+              onSelect={onSelect}
+              foldScope={foldScope}
+            />
+          </TreeFolder>
         );
       })}
       {files.map((f) => (
@@ -178,13 +213,26 @@ export const FileBrowser = memo(function FileBrowser({
   activePath,
   onSelect,
   defaultCollapsed = false,
+  foldArtifact,
+  foldVersion,
 }: {
   files: string[];
   viewed: Set<string>;
   activePath: string | null;
   onSelect: (path: string) => void;
   defaultCollapsed?: boolean;
+  // Directory open/closed choices are kept for this tab session, per artifact
+  // version. Both absent (showcase, demos) ⇒ folders fold in memory only.
+  foldArtifact?: string;
+  foldVersion?: number;
 }) {
+  const foldScope = useMemo<FoldScope | undefined>(
+    () =>
+      foldArtifact !== undefined && foldVersion !== undefined
+        ? { artifact: foldArtifact, version: foldVersion }
+        : undefined,
+    [foldArtifact, foldVersion],
+  );
   const { t } = useTranslation();
   const fontSize = useFontSize();
   const resize = useResizableWidth("r3-filebrowser-width", {
@@ -269,6 +317,7 @@ export const FileBrowser = memo(function FileBrowser({
               viewed={viewed}
               activePath={activePath}
               onSelect={onSelect}
+              foldScope={foldScope}
             />
           </div>
         </div>
