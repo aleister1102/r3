@@ -42,7 +42,15 @@ await storage.artifacts.publish(artifact.id, {
           "# Source document\n\n[Local](#local)\n\n[Destination](b.md#target)\n\n" +
             "[Top](b.md)\n\n[First heading](b.md#destination-document)\n\n" +
             "[Query](b.md?mode=detail#target)\n\n[Missing](missing.md#target)\n\n" +
-            "[Source](source.txt)\n\n## Local\n\n" +
+            "[Source](source.txt)\n\n[Same file](a.md#local)\n\n[Same file repeat](a.md#repeat)\n\n" +
+            "[Encoded](#caf%C3%A9)\n\n[Repeated](#repeat-1)\n\n[First here](#source-document)\n\n" +
+            "[Absent](#absent)\n\n## Repeat\n\n" +
+            paragraphs(8) +
+            "## Café\n\n" +
+            paragraphs(8) +
+            "## Repeat\n\n" +
+            paragraphs(8) +
+            "## Local\n\n" +
             paragraphs(35),
         ).toString("base64"),
       },
@@ -141,8 +149,69 @@ try {
       "source preview is ready",
     );
     assert.equal(await documentAt("b.md"), null, "the destination document starts unloaded");
-    await source.evaluate("document.querySelector('a[href=\"#local\"]').click()");
+    const paneTop = (value: number) =>
+      page.evaluate(`document.querySelector('[data-artifact-content]').scrollTop = ${value}`);
+    const sourceLanded = async (id: string) => {
+      const heading = await source.evaluate<number | null>(
+        `document.getElementById(${JSON.stringify(id)})?.getBoundingClientRect().top ?? null`,
+      );
+      if (heading === null) return false;
+      return page.evaluate<boolean>(`(() => {
+        const card = document.querySelector('[data-file="a.md"]');
+        const frame = card.querySelector('iframe');
+        const header = card.querySelector('[data-file-header]');
+        const pane = document.querySelector('[data-artifact-content]');
+        const toolbar = [...pane.querySelectorAll('*')].find((element) => {
+          const style = getComputedStyle(element);
+          return style.position === 'sticky' && style.top === '0px';
+        });
+        if (${JSON.stringify(id)} === 'source-document')
+          return Math.abs(card.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom + 1) <= 2;
+        return Math.abs(frame.getBoundingClientRect().top + ${heading} - header.getBoundingClientRect().bottom - 8) <= 2;
+      })()`);
+    };
+    const localLinks: [string, string][] = [
+      ["#repeat-1", "repeat-1"],
+      ["#caf%C3%A9", "café"],
+      ["a.md#local", "local"],
+      ["#source-document", "source-document"],
+      ["a.md#repeat", "repeat"],
+      ["#local", "local"],
+    ];
+    for (const [href, id] of localLinks) {
+      // Start from the opposite end so a no-op cannot pass.
+      await paneTop(id === "source-document" ? 3000 : 0);
+      await source.evaluate(
+        `document.querySelector(${JSON.stringify(`a[href="${href}"]`)}).click()`,
+      );
+      await eventually(() => sourceLanded(id), `same-document link ${href} scrolls the file stack`);
+    }
     await eventually(() => source.evaluate("location.hash === '#local'"), "native local anchor");
+    await paneTop(0);
+    for (const [href, init] of [
+      ["#repeat-1", "ctrlKey: true"],
+      ["#repeat-1", "metaKey: true"],
+      ["#repeat-1", "shiftKey: true"],
+      ["#repeat-1", "altKey: true"],
+      ["#absent", "button: 0"],
+    ])
+      assert.equal(
+        await source.evaluate<boolean>(`(() => {
+          let prevented;
+          window.addEventListener('click', event => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+          document.querySelector(${JSON.stringify(`a[href="${href}"]`)}).dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true, ${init} }));
+          return prevented;
+        })()`),
+        false,
+        `${href} with ${init} keeps native semantics`,
+      );
+    await Bun.sleep(300);
+    assert.equal(
+      await page.evaluate<number>(`document.querySelector('[data-artifact-content]').scrollTop`),
+      0,
+      "modified and missing same-document links do not scroll",
+    );
     const historyLength = await page.evaluate<number>("history.length");
     const targetVisible = async (search: string, id = "target") => {
       try {
