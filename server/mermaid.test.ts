@@ -170,6 +170,71 @@ describe("renderMermaidSvg", () => {
     expect(svg).not.toContain("<script>");
     expect(svg).toContain("&lt;script&gt;");
   });
+
+  test("renders flat state diagrams with markers, long labels and self-loops", () => {
+    const svg = renderMermaidSvg(
+      "mermaid",
+      `stateDiagram-v2
+        direction LR
+        [*] --> Idle
+        state "Waiting for review" as Wait
+        state pick <<choice>>
+        Idle --> Wait : submit the artifact for review and wait for another reviewer to respond
+        Wait --> pick
+        pick --> Idle : <b>rejected</b>
+        pick --> [*] : approved
+        Idle --> Idle : retry
+        Idle : Idle <script>alert(1)</script>
+      `,
+    );
+    expect(svg).toContain('aria-label="stateDiagram"');
+    expect(svg).toContain(">Waiting for review</text>");
+    expect(svg).toContain(">approved</text>");
+    expect(svg).toContain(">retry</text>");
+    expect(svg?.match(/marker-end=/g)).toHaveLength(6);
+    expect(svg).toContain("<ellipse");
+    expect(svg).not.toContain("<script>");
+    expect(svg).not.toContain("<foreignObject");
+    expect(svg).not.toContain("href=");
+    // The long transition wraps instead of producing one very wide label.
+    expect(svg).toContain(">submit the artifact</text>");
+    for (const m of svg!.matchAll(/class="r3-mmd-edgelabel-bg"[^>]* width="([\d.]+)"/g)) {
+      expect(Number(m[1])).toBeLessThan(170);
+    }
+  });
+
+  test.each(["LR", "TB"])("keeps state transition labels inside the viewBox (%s)", (dir) => {
+    const svg = renderMermaidSvg(
+      "mermaid",
+      `stateDiagram-v2\ndirection ${dir}\nA --> B : a very long transition label that must stay fully visible\nB --> A : another long back transition label\nA --> A : loop`,
+    )!;
+    const [vx, vy, vw, vh] = /viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/
+      .exec(svg)!
+      .slice(1)
+      .map(Number);
+    const rects = [
+      ...svg.matchAll(
+        /class="r3-mmd-edgelabel-bg" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/g,
+      ),
+    ];
+    expect(rects.length).toBe(3);
+    for (const m of rects) {
+      const [x, y, w, h] = m.slice(1).map(Number);
+      expect(x).toBeGreaterThanOrEqual(vx);
+      expect(y).toBeGreaterThanOrEqual(vy);
+      expect(x + w).toBeLessThanOrEqual(vx + vw);
+      expect(y + h).toBeLessThanOrEqual(vy + vh);
+    }
+  });
+
+  test.each([
+    "stateDiagram-v2\n state Outer {\n A --> B\n }",
+    "stateDiagram-v2\n A --> B\n note right of A : hi",
+    "stateDiagram-v2\n A --> B\n --",
+    "stateDiagram\n A --> B\n click A href",
+  ])("falls back for unsupported state syntax %#", (source) => {
+    expect(renderMermaidSvg("mermaid", source)).toBeNull();
+  });
 });
 
 describe("renderPublishedMarkdown mermaid fences", () => {
@@ -187,5 +252,19 @@ describe("renderPublishedMarkdown mermaid fences", () => {
     const html = await renderPublishedMarkdown('```mermaid\npie title Pets\n  "dogs" : 10\n```\n');
     expect(html).not.toContain("r3-mermaid");
     expect(html).toContain("language-mermaid");
+  });
+});
+
+describe("state diagram fences", () => {
+  test("render in Markdown and fall back to source when unsupported", async () => {
+    const ok = await renderPublishedMarkdown(
+      "```mermaid\nstateDiagram-v2\n[*] --> A\nA --> [*]\n```\n",
+    );
+    expect(ok).toContain('class="r3-mermaid"');
+    const bad = await renderPublishedMarkdown(
+      "```mermaid\nstateDiagram-v2\nstate X {\nA --> B\n}\n```\n",
+    );
+    expect(bad).not.toContain("r3-mermaid");
+    expect(bad).toContain("language-mermaid");
   });
 });
