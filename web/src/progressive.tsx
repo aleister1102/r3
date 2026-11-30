@@ -93,12 +93,15 @@ export function ProgressiveFileProvider({
   registry,
   enabled,
   preloadMargin = PRELOAD_MARGIN_PX,
+  jumpOwnsScroll,
   children,
 }: {
   scrollRef: RefObject<HTMLElement | null>;
   registry: RefObject<Map<string, ActivateFile>>;
   enabled: boolean;
   preloadMargin?: number;
+  // Only files stacks disable native scroll anchoring and need resize compensation.
+  jumpOwnsScroll?: RefObject<boolean>;
   children: ReactNode;
 }) {
   const files = useRef(new Map<HTMLElement, ObservedFile>());
@@ -131,11 +134,36 @@ export function ProgressiveFileProvider({
       },
       { root, rootMargin: `${preloadMargin}px 0px` },
     );
+    const heights = new WeakMap<Element, number>();
     const ro = new ResizeObserver((entries) => {
+      const changed: { el: HTMLElement; delta: number }[] = [];
       for (const entry of entries) {
+        const el = entry.target as HTMLElement;
         // The shell itself has no padding or border, so contentRect is the
         // height we need and avoids the older Safari borderBoxSize variants.
-        files.current.get(entry.target as HTMLElement)?.onResize(entry.contentRect.height);
+        const height = entry.contentRect.height;
+        files.current.get(el)?.onResize(height);
+        if (!jumpOwnsScroll) continue;
+        const before = heights.get(el);
+        heights.set(el, height);
+        if (before !== undefined && height !== before) changed.push({ el, delta: height - before });
+      }
+      if (changed.length && !jumpOwnsScroll?.current) {
+        changed.sort((a, b) =>
+          a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+        );
+        const top =
+          root.getBoundingClientRect().top +
+          (Number.parseFloat(getComputedStyle(root).getPropertyValue("--pane-sticky-h")) || 0);
+        let cumulative = 0;
+        let shift = 0;
+        for (const { el, delta } of changed) {
+          // ResizeObserver reports the new geometry. Undo this and preceding
+          // deltas to find shells that ended above the reader before layout.
+          cumulative += delta;
+          if (el.getBoundingClientRect().bottom - cumulative <= top + 0.5) shift += delta;
+        }
+        if (shift) root.scrollTop += shift;
       }
     });
     intersection.current = io;
@@ -150,7 +178,7 @@ export function ProgressiveFileProvider({
       intersection.current = null;
       resize.current = null;
     };
-  }, [enabled, scrollRef, preloadMargin]);
+  }, [enabled, scrollRef, preloadMargin, jumpOwnsScroll]);
 
   const value = useMemo(() => ({ enabled, registry, observe }), [enabled, registry, observe]);
   return (

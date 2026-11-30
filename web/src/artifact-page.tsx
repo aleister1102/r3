@@ -832,7 +832,7 @@ function Workspace({
     }
     return handedOff;
   }, []);
-  useArtifactCodeJump({
+  const jumpOwnsScroll = useArtifactCodeJump({
     scopeRef: paneRef,
     jump: canonicalJump,
     seq: detail.kind === "diff" ? (version?.seq ?? null) : null,
@@ -1143,6 +1143,7 @@ function Workspace({
                           ))
                       }
                       preloadMargin={detail.kind === "files" ? 0 : undefined}
+                      jumpOwnsScroll={detail.kind === "files" ? jumpOwnsScroll : undefined}
                     >
                       {detail.kind === "diff" ? (
                         diffQuery.isPending ? (

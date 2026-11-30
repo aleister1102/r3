@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { fileScrollKey, type ScrollToLine } from "./virtual.tsx";
 
 export interface ArtifactCodeJump {
@@ -35,6 +35,7 @@ export function useArtifactCodeJump({
   /** Return true when a rendered document took over scrolling. */
   onSettled?: (nonce: number) => boolean;
 }) {
+  const ownsScroll = useRef(false);
   useEffect(() => {
     const root = scopeRef.current;
     if (!root || !ready || !jump) return;
@@ -47,6 +48,8 @@ export function useArtifactCodeJump({
     let highlighting = true;
     let interrupted = false;
     let anchor: number | undefined;
+    let pinnedTop = 0;
+    ownsScroll.current = true;
     let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
     const selector = `[data-file="${CSS.escape(jump.path)}"]`;
     const clear = () => {
@@ -97,6 +100,7 @@ export function useArtifactCodeJump({
         const offset =
           file.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
         if (Math.abs(offset - anchor) > 0.5) root.scrollTop += offset - anchor;
+        pinnedTop = root.scrollTop;
         anchor = offset;
         return;
       }
@@ -113,6 +117,7 @@ export function useArtifactCodeJump({
             highlighting = false;
             clear();
           }, 2000);
+          if (anchor !== undefined) pinnedTop = root.scrollTop;
         }
       } else frame = requestAnimationFrame(paint);
     };
@@ -173,6 +178,7 @@ export function useArtifactCodeJump({
     const dismiss = () => {
       highlighting = false;
       interrupted = settled = true;
+      ownsScroll.current = false;
       clearTimeout(feedbackTimer);
       cancelAnimationFrame(frame);
       frame = 0;
@@ -181,8 +187,18 @@ export function useArtifactCodeJump({
     const events = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
     for (const event of events)
       window.addEventListener(event, dismiss, { capture: true, passive: true });
+    // Wheel/touch inside a preview iframe never reaches this window, yet the
+    // pane scrolls by chaining. A pinned pane scroll this hook did not write is
+    // the reader's: release the pin rather than re-align to the file top.
+    const onScroll = () => {
+      if (anchor !== undefined && !interrupted && Math.abs(root.scrollTop - pinnedTop) > 1)
+        dismiss();
+    };
+    root.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       live = false;
+      ownsScroll.current = false;
+      root.removeEventListener("scroll", onScroll);
       clearTimeout(feedbackTimer);
       for (const event of events) window.removeEventListener(event, dismiss, true);
       cancelAnimationFrame(frame);
@@ -191,4 +207,5 @@ export function useArtifactCodeJump({
       clear();
     };
   }, [scopeRef, jump, seq, ready, scrollToLine, activate, onSettled]);
+  return ownsScroll;
 }
