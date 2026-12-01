@@ -6,6 +6,7 @@ import { artifactLocalStorage } from "./artifact-local-storage.ts";
 import { cacheArtifactSummary } from "./artifact-sync.ts";
 import { reconcileRelayedAssets } from "./asset-relay/workspace.ts";
 import { draftImages } from "./attachment-drafts.ts";
+import { foldStates } from "./fold-state.ts";
 import { markdownCache } from "./markdown-cache.ts";
 import { previewSessions } from "./preview-sessions.ts";
 import { readingPositions } from "./reading-position.ts";
@@ -81,6 +82,7 @@ export function useArtifactEvents(): boolean {
                 void draftImages.clear(event.artifactId);
                 previewSessions.forget(event.artifactId);
                 readingPositions.forget(event.artifactId);
+                foldStates.forget(event.artifactId);
                 for (const key of ["artifact-files", "artifact-source", "artifact-diff"])
                   queryClient.removeQueries({ queryKey: [key, event.artifactId] });
               }

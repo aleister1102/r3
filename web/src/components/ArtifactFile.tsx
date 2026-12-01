@@ -8,6 +8,7 @@ import {
 import { targetableMedia } from "../../../shared/media-target.ts";
 import { useArtifactClient } from "../artifact-ui-context.tsx";
 import type { DraftAttachment } from "../attachment-drafts.ts";
+import { foldKey, foldStates } from "../fold-state.ts";
 import type { Region } from "../highlights.ts";
 import { useTranslation } from "../i18n.ts";
 
@@ -67,7 +68,8 @@ export const ArtifactFile = memo(function ArtifactFile({
   const { t } = useTranslation();
   const artifactApi = useArtifactClient();
   const [mediaControls, setMediaControls] = useState<HTMLSpanElement | null>(null);
-  const [open, setOpen] = useState(!viewed);
+  const stateKey = foldKey(artifactId, versionSeq, "file", file.path);
+  const [open, setOpen] = useState(() => foldStates.get(stateKey) ?? !viewed);
   const media = artifactMediaKind(file.mediaType);
   const nativeMedia = targetableMedia(file.mediaType);
   const [mediaReady, setMediaReady] = useState(false);
@@ -122,6 +124,7 @@ export const ArtifactFile = memo(function ArtifactFile({
       onFileThread={onFileThread}
       foldSignal={fold}
       onOpenChange={setOpen}
+      stateKey={stateKey}
       wrapHeader={media === "image" || media === "video"}
       stats={(expanded) =>
         expanded &&
