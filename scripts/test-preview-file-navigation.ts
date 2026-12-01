@@ -40,7 +40,7 @@ await storage.artifacts.publish(artifact.id, {
         mediaType: "text/markdown",
         base64: Buffer.from(
           "# Source document\n\n[Local](#local)\n\n[Destination](b.md#target)\n\n" +
-            "[Top](b.md)\n\n" +
+            "[Top](b.md)\n\n[First heading](b.md#destination-document)\n\n" +
             "[Query](b.md?mode=detail#target)\n\n[Missing](missing.md#target)\n\n" +
             "[Source](source.txt)\n\n## Local\n\n" +
             paragraphs(35),
@@ -144,12 +144,12 @@ try {
     await source.evaluate("document.querySelector('a[href=\"#local\"]').click()");
     await eventually(() => source.evaluate("location.hash === '#local'"), "native local anchor");
     const historyLength = await page.evaluate<number>("history.length");
-    const targetVisible = async (search: string) => {
+    const targetVisible = async (search: string, id = "target") => {
       try {
         const frame = await documentAt("b.md", search);
-        if (!frame || !(await frame.evaluate("location.hash === '#target'"))) return false;
+        if (!frame || !(await frame.evaluate("location.hash === '#" + id + "'"))) return false;
         const heading = await frame.evaluate<number>(
-          "document.getElementById('target').getBoundingClientRect().top",
+          "document.getElementById('" + id + "').getBoundingClientRect().top",
         );
         return await page.evaluate(
           `(() => {
@@ -158,14 +158,24 @@ try {
           if (!frame || frame.getAttribute('aria-hidden') !== 'false') return false;
           const top = frame.getBoundingClientRect().top + ${heading};
           const header = document.querySelector('[data-file="b.md"] [data-file-header]');
-          return top >= header.getBoundingClientRect().bottom && top < pane.getBoundingClientRect().bottom - 40;
+          const card = document.querySelector('[data-file="b.md"]');
+          const toolbar = [...pane.querySelectorAll('*')].find((element) => {
+            const style = getComputedStyle(element);
+            return style.position === 'sticky' && style.top === '0px';
+          });
+          if (${JSON.stringify(id)} === 'destination-document') {
+            // The first heading opens the file: its card sits flush under the toolbar.
+            return Math.abs(card.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom + 1) <= 2;
+          }
+          // Interior headings land 8px under the file's sticky header.
+          return Math.abs(top - header.getBoundingClientRect().bottom - 8) <= 2;
         })()`,
         );
       } catch {
         return false;
       }
     };
-    const follow = async (href: string, search: string, growSource = false) => {
+    const follow = async (href: string, search: string, growSource = false, id = "target") => {
       await source.evaluate(
         `document.querySelector(${JSON.stringify(`a[href="${href}"]`)}).click()`,
       );
@@ -181,7 +191,7 @@ try {
         await Bun.sleep(200);
       }
       releaseDestinationRead?.();
-      await eventually(() => targetVisible(search), `destination heading for ${href}`);
+      await eventually(() => targetVisible(search, id), `destination heading for ${href}`);
       assert.equal(
         await source.evaluate("document.querySelector('h1').textContent"),
         "Source document",
@@ -199,6 +209,8 @@ try {
     );
     await follow("b.md?mode=detail#target", "?mode=detail");
     // A plain fragment link must not inherit the destination's previous query.
+    await follow("b.md#target", "");
+    await follow("b.md#destination-document", "", false, "destination-document");
     await follow("b.md#target", "");
     await source.evaluate("document.querySelector('a[href=\"b.md\"]').click()");
     await eventually(async () => {
@@ -241,6 +253,55 @@ try {
       "Source document",
     );
     await eventually(() => targetVisible(""), "native replacement hands off its fragment");
+    if (width === 1400) {
+      await page.evaluate(
+        `window.dispatchEvent(new KeyboardEvent('keydown', {key:'f', bubbles:true}))`,
+      );
+      await eventually(
+        () => page.evaluate("!!document.querySelector('.r3-file-picker input')"),
+        "file picker opens",
+      );
+      await page.command("Input.insertText", { text: "b.md" });
+      await page.command("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "Enter",
+        code: "Enter",
+      });
+      await page.command("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter" });
+      const pane = `document.querySelector('[data-artifact-content]')`;
+      const position = () => page.evaluate<number>(`${pane}.scrollTop`);
+      const point = await eventually(
+        () =>
+          page.evaluate<{ x: number; y: number } | null>(`(() => {
+        const pane = ${pane};
+        const card = pane.querySelector('[data-file="b.md"]');
+        const p = pane.getBoundingClientRect();
+        const sticky = parseFloat(getComputedStyle(pane).getPropertyValue('--pane-sticky-h')) || 0;
+        if (Math.abs(card.getBoundingClientRect().top - p.top - sticky) > 2) return null;
+        const x = p.left + p.width / 2, y = p.top + p.height / 2;
+        return document.elementFromPoint(x, y) === card.querySelector('iframe') ? { x, y } : null;
+      })()`),
+        "picker jump lands on the long rendered document",
+      );
+      const before = await position();
+      await page.command("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        ...point,
+        deltaX: 0,
+        deltaY: 600,
+      });
+      await eventually(
+        async () => (await position()) > before + 300,
+        "wheel scrolls through the preview",
+      );
+      await page.evaluate(`(() => {
+        const {promise, resolve} = Promise.withResolvers();
+        ${pane}.append(document.createComment('layout update'));
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+        return promise;
+      })()`);
+      assert((await position()) > before + 300, "layout updates preserve the reader's scroll");
+    }
     await browser.send("Target.closeTarget", { targetId });
     await browser.send("Target.disposeBrowserContext", { browserContextId });
   }

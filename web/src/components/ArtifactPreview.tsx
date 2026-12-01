@@ -33,7 +33,11 @@ import {
   useCompatibilityConsent,
 } from "../preview-protection.ts";
 import { previewSessions } from "../preview-sessions.ts";
-import { observePreviewViewport, scrollPreviewQuote } from "../preview-viewport.ts";
+import {
+  observePreviewViewport,
+  scrollPreviewFragment,
+  scrollPreviewQuote,
+} from "../preview-viewport.ts";
 import { isReadingPosition, readingKey, readingPositions } from "../reading-position.ts";
 import { navigate } from "../router.ts";
 import { Button, cn } from "../ui.tsx";
@@ -780,6 +784,14 @@ function PreviewSession(
               error instanceof Error ? error.message : t("preview.unableToCaptureThisElement"),
             );
           }
+        } else if (message.type === "r3-preview-fragment") {
+          if (
+            current.current.active !== false &&
+            iframe.current &&
+            current.current.detail.kind === "files" &&
+            current.current.fittedPaths.includes(currentPath.current)
+          )
+            scrollPreviewFragment(iframe.current, message);
         } else if (message.type === "r3-preview-threads") {
           if (
             current.current.active !== false &&

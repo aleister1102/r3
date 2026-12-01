@@ -46,7 +46,6 @@ export function useArtifactCodeJump({
     let hydrated = false;
     let highlighting = true;
     let interrupted = false;
-    let handedOff = false;
     let anchor: number | undefined;
     let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
     const selector = `[data-file="${CSS.escape(jump.path)}"]`;
@@ -92,13 +91,12 @@ export function useArtifactCodeJump({
         }
       }
       if (interrupted) return;
-      if (handedOff) {
-        // The rendered document owns scrolling inside its card. Blocks above it
-        // can still grow, so only follow the card's offset in the pane.
+      if (anchor !== undefined) {
+        // Follow layout shifts above the file without undoing scroll input
+        // inside the preview iframe, which the parent window never receives.
         const offset =
           file.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
-        if (anchor !== undefined && Math.abs(offset - anchor) > 0.5)
-          root.scrollTop += offset - anchor;
+        if (Math.abs(offset - anchor) > 0.5) root.scrollTop += offset - anchor;
         anchor = offset;
         return;
       }
@@ -107,8 +105,8 @@ export function useArtifactCodeJump({
       if (++settleFrames >= 4) {
         settled = true;
         if (hydrated) {
-          handedOff = onSettled?.(jump.nonce) === true;
-          if (handedOff)
+          const handedOff = onSettled?.(jump.nonce) === true;
+          if (handedOff || jump.start === undefined)
             anchor =
               file.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
           feedbackTimer = setTimeout(() => {
@@ -180,7 +178,7 @@ export function useArtifactCodeJump({
       frame = 0;
       clear();
     };
-    const events = ["pointerdown", "wheel", "keydown"] as const;
+    const events = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
     for (const event of events)
       window.addEventListener(event, dismiss, { capture: true, passive: true });
     return () => {

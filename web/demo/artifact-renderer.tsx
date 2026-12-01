@@ -8,7 +8,11 @@ import { keysSuspended } from "../src/keys.ts";
 import type { ArtifactRenderedPaneProps, ArtifactRenderer } from "../src/pages/ArtifactView.tsx";
 import { previewLocator, previewSelectionPosition } from "../src/preview-bridge.ts";
 import { previewLabels } from "../src/preview-labels.ts";
-import { observePreviewViewport, scrollPreviewQuote } from "../src/preview-viewport.ts";
+import {
+  observePreviewViewport,
+  scrollPreviewFragment,
+  scrollPreviewQuote,
+} from "../src/preview-viewport.ts";
 import { cn } from "../src/ui.tsx";
 import { prepareDemoDocument } from "./preview-document.ts";
 import { bundledPreview } from "./preview-fixtures.ts";
@@ -145,6 +149,14 @@ function DemoDocument(props: DemoPreviewProps) {
             return;
           nextRoute.current = message.route;
           props.onDocument(message.nextPath);
+        } else if (message.type === "r3-preview-fragment") {
+          if (
+            props.active !== false &&
+            iframe.current &&
+            props.detail.kind === "files" &&
+            prepared.markdown
+          )
+            scrollPreviewFragment(iframe.current, message);
         } else if (message.type === "r3-preview-target") {
           if (
             props.active === false ||
