@@ -7,6 +7,7 @@ import { installMarkdownTheme } from "../web/src/preview-markdown.ts";
 import { installMarkdownDocument } from "../web/src/preview-markdown-document.ts";
 import { createPreviewMedia } from "../web/src/preview-media.ts";
 import { installPreviewNavigation } from "../web/src/preview-navigation.ts";
+import { installPreviewOutline } from "../web/src/preview-outline.ts";
 import { installPreviewRuntime } from "../web/src/preview-runtime.ts";
 import { installPreviewScroll } from "../web/src/preview-scroll.ts";
 import { bootstrapPreviewDocument, installPreviewStorage } from "../web/src/preview-storage.ts";
@@ -39,6 +40,7 @@ const install = () => {
 (${installMarkdownTheme.toString()})(config, connection, markdown);
 (${installPreviewLayout.toString()})(config, connection, markdown || config.presentation === "media");
 (${installPreviewNavigation.toString()})(config, connection);
+if (markdown) (${installPreviewOutline.toString()})(config, connection);
 const getUserMedia = (${createPreviewMedia.toString()})(config, connection, ${previewIceComplete.toString()});
 const utility = (${createArtifactUtility.toString()})(config, connection, (call) => (${installAssetRelay.toString()})(config.resourceRoot, call, htmlShell), getUserMedia);
 Object.defineProperty(globalThis, "__r3ArtifactUtility", {value: utility});

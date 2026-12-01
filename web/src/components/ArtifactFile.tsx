@@ -63,11 +63,12 @@ export const ArtifactFile = memo(function ArtifactFile({
   onHydrated: (ready: boolean) => void;
   regions: Region[];
   onPickLines: (side: DiffSide, start: number, end: number, quote: string) => void;
-  preview: () => ReactNode;
+  preview: (outlineContainer: HTMLElement | null) => ReactNode;
 }) {
   const { t } = useTranslation();
   const artifactApi = useArtifactClient();
   const [mediaControls, setMediaControls] = useState<HTMLSpanElement | null>(null);
+  const [outlineSlot, setOutlineSlot] = useState<HTMLSpanElement | null>(null);
   const stateKey = foldKey(artifactId, versionSeq, "file", file.path);
   const [open, setOpen] = useState(() => foldStates.get(stateKey) ?? !viewed);
   const media = artifactMediaKind(file.mediaType);
@@ -134,7 +135,14 @@ export const ArtifactFile = memo(function ArtifactFile({
             className="flex min-h-8 flex-wrap items-center justify-end gap-1"
           />
         ) : (
-          canRender && <RepresentationToggle value={representation} onChange={onRepresentation} />
+          canRender && (
+            <>
+              {representation === "rendered" && !!file.renderedHash && (
+                <span ref={setOutlineSlot} className="flex shrink-0 items-center empty:hidden" />
+              )}
+              <RepresentationToggle value={representation} onChange={onRepresentation} />
+            </>
+          )
         ))
       }
     >
@@ -161,9 +169,9 @@ export const ArtifactFile = memo(function ArtifactFile({
                 onReady={setMediaReady}
               />
             ) : media === "image" ? (
-              <MediaViewport controls={mediaControls}>{preview()}</MediaViewport>
+              <MediaViewport controls={mediaControls}>{preview(null)}</MediaViewport>
             ) : (
-              preview()
+              preview(outlineSlot)
             )}
           </div>
         ) : source.isPending ? (

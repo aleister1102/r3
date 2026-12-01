@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MAX_RENDERED_HEIGHT } from "../../shared/artifacts.ts";
 import type { PreviewDisplay } from "../../shared/preview-protocol.ts";
 import { ArtifactLoading } from "../src/components/ArtifactLoading.tsx";
+import { MarkdownOutline } from "../src/components/MarkdownOutline.tsx";
 import { useDarkTheme } from "../src/hooks.ts";
 import { t as translateNow, useTranslation } from "../src/i18n.ts";
 import { keysSuspended } from "../src/keys.ts";
@@ -51,6 +53,7 @@ function DemoDocument(props: DemoPreviewProps) {
   const [height, setHeight] = useState<number>();
   const measured = useRef(false);
   const [ready, setReady] = useState(false);
+  const [outlinePort, setOutlinePort] = useState<MessagePort | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const { seq } = props.version;
@@ -120,6 +123,7 @@ function DemoDocument(props: DemoPreviewProps) {
         return;
       const port = event.ports[0];
       connection.current = port;
+      setOutlinePort(port);
       port.onmessage = (event) => {
         if (connection.current !== port) return;
         const message = event.data;
@@ -302,6 +306,14 @@ function DemoDocument(props: DemoPreviewProps) {
             </p>
           )}
           <div className={cn("relative flex flex-col", height === undefined && "min-h-80 flex-1")}>
+            {ready &&
+              document?.markdown &&
+              outlinePort &&
+              props.outlineContainer &&
+              createPortal(
+                <MarkdownOutline port={outlinePort} contextId={document.contextId} path={path} />,
+                props.outlineContainer,
+              )}
             {!ready && <ArtifactLoading className="absolute inset-0 z-10" />}
             {document && (
               <iframe

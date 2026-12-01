@@ -912,6 +912,9 @@
     "rendered": "Rendered",
     "source": "Source"
   },
+  "markdownOutline": {
+    "label": "Outline"
+  },
   "handoff": {
     "send": "Send to agent"
   },
