@@ -298,7 +298,7 @@ function Workspace({
     () => (detail.kind === "files" && path ? { path, activate: progressive.activate } : undefined),
     [detail.kind, path, progressive.activate],
   );
-  useReadingPosition(
+  const restoringPosition = useReadingPosition(
     paneRef,
     positionKey,
     !!jump || !!renderedJump || (initialSearchEntry.current && !!entry?.target),
@@ -832,7 +832,7 @@ function Workspace({
     }
     return handedOff;
   }, []);
-  const jumpOwnsScroll = useArtifactCodeJump({
+  const jumpScroll = useArtifactCodeJump({
     scopeRef: paneRef,
     jump: canonicalJump,
     seq: detail.kind === "diff" ? (version?.seq ?? null) : null,
@@ -841,6 +841,15 @@ function Workspace({
     activate: progressive.activate,
     onSettled: finishCodeJump,
   });
+  // Either an explicit jump or a reading-position restore steers the pane.
+  const jumpOwnsScroll = useMemo(
+    () => ({
+      get current() {
+        return jumpScroll.current || restoringPosition.current;
+      },
+    }),
+    [jumpScroll, restoringPosition],
+  );
   useScrollSpy({
     paneRef,
     setActivePath,

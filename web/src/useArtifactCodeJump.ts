@@ -48,7 +48,7 @@ export function useArtifactCodeJump({
     let highlighting = true;
     let interrupted = false;
     let anchor: number | undefined;
-    let pinnedTop = 0;
+    let lastWrittenTop: number | undefined;
     ownsScroll.current = true;
     let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
     const selector = `[data-file="${CSS.escape(jump.path)}"]`;
@@ -56,9 +56,27 @@ export function useArtifactCodeJump({
       for (const row of root.querySelectorAll(".r3-active-line"))
         row.classList.remove("r3-active-line");
     };
+    const dismiss = () => {
+      highlighting = false;
+      interrupted = settled = true;
+      ownsScroll.current = false;
+      clearTimeout(feedbackTimer);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      clear();
+    };
+    const releaseIfMoved = () => {
+      if (interrupted || lastWrittenTop === undefined) return;
+      // A shrinking stack can clamp our own write. Any other pane movement
+      // takes precedence, including scroll chained from a preview iframe.
+      const expected = Math.min(lastWrittenTop, root.scrollHeight - root.clientHeight);
+      if (Math.abs(root.scrollTop - expected) > 1) dismiss();
+    };
     const paint = () => {
       frame = 0;
       if (!live || opening) return;
+      releaseIfMoved();
+      if (interrupted) return;
       const file = root.querySelector<HTMLElement>(selector);
       clear();
       if (!file) return;
@@ -93,18 +111,18 @@ export function useArtifactCodeJump({
             row.classList.add("r3-active-line");
         }
       }
-      if (interrupted) return;
       if (anchor !== undefined) {
         // Follow layout shifts above the file without undoing scroll input
         // inside the preview iframe, which the parent window never receives.
         const offset =
           file.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
         if (Math.abs(offset - anchor) > 0.5) root.scrollTop += offset - anchor;
-        pinnedTop = root.scrollTop;
+        lastWrittenTop = root.scrollTop;
         anchor = offset;
         return;
       }
       if (!align(file)) return;
+      if (jump.start === undefined) lastWrittenTop = root.scrollTop;
       if (settled) return;
       if (++settleFrames >= 4) {
         settled = true;
@@ -117,7 +135,7 @@ export function useArtifactCodeJump({
             highlighting = false;
             clear();
           }, 2000);
-          if (anchor !== undefined) pinnedTop = root.scrollTop;
+          if (handedOff) lastWrittenTop = root.scrollTop;
         }
       } else frame = requestAnimationFrame(paint);
     };
@@ -175,30 +193,14 @@ export function useArtifactCodeJump({
     });
     if (!registered) hydrated = true;
     schedule();
-    const dismiss = () => {
-      highlighting = false;
-      interrupted = settled = true;
-      ownsScroll.current = false;
-      clearTimeout(feedbackTimer);
-      cancelAnimationFrame(frame);
-      frame = 0;
-      clear();
-    };
     const events = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
     for (const event of events)
       window.addEventListener(event, dismiss, { capture: true, passive: true });
-    // Wheel/touch inside a preview iframe never reaches this window, yet the
-    // pane scrolls by chaining. A pinned pane scroll this hook did not write is
-    // the reader's: release the pin rather than re-align to the file top.
-    const onScroll = () => {
-      if (anchor !== undefined && !interrupted && Math.abs(root.scrollTop - pinnedTop) > 1)
-        dismiss();
-    };
-    root.addEventListener("scroll", onScroll, { passive: true });
+    root.addEventListener("scroll", releaseIfMoved, { passive: true });
     return () => {
       live = false;
       ownsScroll.current = false;
-      root.removeEventListener("scroll", onScroll);
+      root.removeEventListener("scroll", releaseIfMoved);
       clearTimeout(feedbackTimer);
       for (const event of events) window.removeEventListener(event, dismiss, true);
       cancelAnimationFrame(frame);

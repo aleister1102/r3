@@ -30,6 +30,7 @@ const api = createArtifactApi(
 );
 const application = createApplicationResponse(assets, (request) => api.bootstrap(request));
 const imageRequests: string[] = [];
+const { promise: heldSource, resolve: releaseSource } = Promise.withResolvers<void>();
 let imageHold: Promise<void> | undefined;
 let releaseImages = () => {};
 const app = Bun.serve({
@@ -38,6 +39,8 @@ const app = Bun.serve({
   idleTimeout: 0,
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname.endsWith("/source") && url.searchParams.get("path") === "m.txt")
+      await heldSource;
     if (url.pathname.endsWith("/resource")) {
       imageRequests.push(url.searchParams.get("path")!);
       await imageHold;
@@ -143,7 +146,7 @@ try {
   await eventually(
     () =>
       page.evaluate(`JSON.parse(sessionStorage.getItem('r3-reading-positions-1') || '[]')
-        .some(([key, point]) => key === ${JSON.stringify(key)} && point.y > 1000)`),
+        .some(([key, point]) => key === ${JSON.stringify(key)} && point.file?.path === 'README.md' && point.file.offset > 1100)`),
     "reading position persisted",
   );
   await page.command("Page.navigate", { url: "about:blank" });
@@ -217,10 +220,101 @@ try {
   assert(imageRequests.length <= 2, "small media-only artifacts also defer offscreen images");
   releaseImages();
   imageHold = undefined;
+  // A sidebar jump to a never-viewed file whose source is still held must yield
+  // to a reader wheeling down into the already rendered neighbour below it.
+  const reader = storage.artifacts.create({ kind: "files", actor, title: "Reader wheel" });
+  const doc = (path: string) => ({
+    path,
+    mediaType: "text/markdown",
+    base64: Buffer.from(`# ${path}\n\n${"Paragraph.\n\n".repeat(60)}`).toString("base64"),
+  });
+  await storage.artifacts.publish(reader.id, {
+    actor,
+    expectedSeq: 0,
+    publicationKey: "reader",
+    content: {
+      kind: "files",
+      files: [
+        doc("a.md"),
+        {
+          path: "m.txt",
+          mediaType: "text/plain",
+          base64: Buffer.from("export const held = 1;\n".repeat(50)).toString("base64"),
+        },
+        doc("z.md"),
+      ],
+    },
+  });
+  await page.command("Page.navigate", { url: `http://localhost:${app.port}/${reader.id}` });
+  const pane = "document.querySelector('[data-artifact-content]')";
+  const frames = (count: number) =>
+    page.evaluate(`new Promise((resolve) => {
+      let left = ${count};
+      const tick = () => (--left ? requestAnimationFrame(tick) : resolve());
+      requestAnimationFrame(tick);
+    })`);
+  const select = (path: string) =>
+    eventually(
+      () => page.evaluate(`!!document.querySelector('button[title="${path}"]')`),
+      `${path} in the sidebar`,
+    ).then(() => page.evaluate(`document.querySelector('button[title="${path}"]').click()`));
+  await select("m.txt");
+  await select("a.md");
+  await select("m.txt");
+  // The first-run tour overlays the pane and would swallow the wheel.
+  const tour = "document.querySelector('[data-product-tour]')?.shadowRoot";
+  await eventually(() => page.evaluate(`!!${tour}`), "first-run tour");
+  await page.evaluate(`${tour}.querySelector('.tour-skip').click()`);
+  await eventually(
+    () => page.evaluate(`!document.querySelector('[data-product-tour]')`),
+    "tour skipped",
+  );
+  const point = await eventually(
+    () =>
+      page.evaluate<{ x: number; y: number } | null>(`(() => {
+        const file = document.querySelector('[data-file="m.txt"]');
+        const p = ${pane}.getBoundingClientRect();
+        const below = document.querySelector('[data-file="z.md"] iframe');
+        const sticky = parseFloat(getComputedStyle(${pane}).getPropertyValue('--pane-sticky-h')) || 0;
+        if (!file || !below || Math.abs(file.getBoundingClientRect().top - p.top - sticky) > 2) return null;
+        const r = below.getBoundingClientRect();
+        const x = p.left + p.width / 2, y = Math.min(p.bottom - 20, r.top + 100);
+        return document.elementFromPoint(x, y) === below ? { x, y } : null;
+      })()`),
+    "jump to m.txt with the neighbouring preview under the cursor",
+  );
+  await frames(8);
+  const jumped = await page.evaluate<number>(`${pane}.scrollTop`);
+  await page.command("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    ...point,
+    deltaX: 0,
+    deltaY: 300,
+  });
+  const moved = await eventually(async () => {
+    const top = await page.evaluate<number>(`${pane}.scrollTop`);
+    return top > jumped + 100 ? top : null;
+  }, "wheel scrolls the pane past the held file");
+  await frames(10);
+  assert(
+    (await page.evaluate<number>(`${pane}.scrollTop`)) >= moved - 2,
+    "the held jump must not realign the pane after the reader wheels",
+  );
+  releaseSource();
+  await eventually(
+    () => page.evaluate("!!document.querySelector('[data-file=\"m.txt\"] [data-line]')"),
+    "held file hydrates",
+  );
+  await frames(12);
+  assert(
+    (await page.evaluate<number>(`${pane}.scrollTop`)) >= moved - 2,
+    "hydrating the jumped file must not pull the reader back",
+  );
   assert.deepEqual(failures, []);
-  console.log("Visible image loading and later-file reading restoration passed");
+  console.log("Image loading, reading restoration and scrolling after a return jump passed");
 } finally {
   releaseImages();
+  releaseSource();
   await browser?.close();
   app.stop(true);
   api.close();

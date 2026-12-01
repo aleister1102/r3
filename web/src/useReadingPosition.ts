@@ -13,6 +13,11 @@ export function useReadingPosition(
   files?: { path: string; activate: (path: string) => boolean },
 ) {
   const previousVersion = useRef<number | null>(null);
+  // True while a restore is steering the pane. Layout compensation must stand
+  // down: the restore re-targets every frame, and a shell that grew just before
+  // the restore's own scroll write would otherwise be mistaken for one that
+  // ended above the reader and shift the pane a second time.
+  const restoringNow = useRef(false);
   useLayoutEffect(() => {
     const reset = previousVersion.current !== version;
     previousVersion.current = version;
@@ -24,6 +29,7 @@ export function useReadingPosition(
     // Reopen the requested file instead of hydrating the entire prefix to guess.
     const anchor = saved && files ? (saved.file ?? { path: files.path, offset: 0 }) : null;
     let restoring = !!point && !explicit;
+    restoringNow.current = restoring && !!anchor;
     const stop =
       restoring && point
         ? restoreReadingPosition(
@@ -31,6 +37,11 @@ export function useReadingPosition(
             point,
             () => {
               restoring = false;
+              // Resize observers report this frame's layout after the restore's
+              // last scroll write; keep standing down until the next frame.
+              requestAnimationFrame(() => {
+                restoringNow.current = false;
+              });
             },
             () =>
               anchor && files
@@ -49,7 +60,9 @@ export function useReadingPosition(
     pane.addEventListener("scroll", save, { passive: true });
     return () => {
       stop?.();
+      restoringNow.current = false;
       pane.removeEventListener("scroll", save);
     };
   }, [root, key, explicit, version, files]);
+  return restoringNow;
 }
