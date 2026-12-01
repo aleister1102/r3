@@ -468,6 +468,7 @@ html.dark .r3-markdown a {
   width: max-content;
   max-width: 100%;
   overflow-x: auto;
+  overflow-wrap: normal;
 }
 .r3-markdown th,
 .r3-markdown td {

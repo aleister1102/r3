@@ -3,7 +3,7 @@ import type { DocumentRenderer } from "./publication.ts";
 
 // Bump when changing the persisted document structure or styling. Already
 // published versions keep their bytes and revision; reads do not re-render them.
-export const DOCUMENT_RENDERER_REVISION = "r3-markdown-5";
+export const DOCUMENT_RENDERER_REVISION = "r3-markdown-6";
 
 const DOCUMENT_CSS = `
 :root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif}
@@ -15,8 +15,8 @@ pre{padding:16px;overflow:auto;border-radius:8px;background:light-dark(#f3f4f6,#
 code{font:0.9em/1.6 ui-monospace,monospace}
 blockquote{margin-inline:0;padding-inline:20px;border-inline-start:3px solid #8888}
 img,video,svg{max-width:100%;height:auto}
-table{display:block;overflow:auto;border-collapse:collapse}
-td,th{padding:8px 12px;border:1px solid #8886;text-align:start}
+table{display:block;overflow-x:auto;overflow-wrap:normal;border-collapse:collapse}
+td,th{padding:8px 12px;border:1px solid #8886;text-align:start;vertical-align:top}
 hr{border:0;border-top:1px solid #8886;margin-block:32px}
 .r3-mermaid{margin:0.8em 0;overflow-x:auto;max-width:100%}
 .r3-mermaid svg{display:block}
