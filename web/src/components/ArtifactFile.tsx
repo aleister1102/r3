@@ -136,12 +136,12 @@ export const ArtifactFile = memo(function ArtifactFile({
           />
         ) : (
           canRender && (
-            <>
+            <div className="flex shrink-0 gap-2 max-md:gap-1 pointer-coarse:self-stretch">
               {representation === "rendered" && !!file.renderedHash && (
-                <span ref={setOutlineSlot} className="flex shrink-0 items-center empty:hidden" />
+                <span ref={setOutlineSlot} className="flex empty:hidden" />
               )}
               <RepresentationToggle value={representation} onChange={onRepresentation} />
-            </>
+            </div>
           )
         ))
       }

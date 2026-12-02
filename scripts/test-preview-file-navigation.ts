@@ -556,6 +556,16 @@ try {
       return box.width > 0 && box.left >= header.left && box.right <= header.right + 1 && box.right <= innerWidth;
     })()`);
     assert(fit, `the outline fits the sticky file header ${where}`);
+    const heights = await page.evaluate<number[]>(`(() => {
+      const select = ${outline("o.md")};
+      const toggle = select.closest('[data-file-header]').querySelector('button[title="Source"]');
+      return [select, toggle].map(el => el.getBoundingClientRect().height);
+    })()`);
+    assert.equal(
+      heights[0],
+      heights[1],
+      `Outline matches the representation toggle height ${where}`,
+    );
     assert(
       await page.evaluate<boolean>(
         `getComputedStyle(${outline("o.md")}.closest('[data-file-header]')).position === 'sticky'`,

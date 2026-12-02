@@ -66,7 +66,7 @@ export function MarkdownOutline({
         const id = event.currentTarget.value;
         if (id) port.postMessage({ contextId, type: "r3-preview-heading", id });
       }}
-      className="h-6 min-w-0 max-w-36 shrink-0 truncate rounded border border-neutral-300 bg-transparent px-1 text-xs text-neutral-700 focus-visible:outline-2 focus-visible:outline-primary-500 max-md:max-w-28 dark:border-neutral-700 dark:text-neutral-300"
+      className="min-w-0 max-w-36 shrink-0 truncate rounded border border-neutral-300 bg-transparent px-1 text-[0.625rem] font-medium text-neutral-700 focus-visible:outline-2 focus-visible:outline-primary-500 max-md:max-w-28 dark:border-neutral-700 dark:text-neutral-300"
     >
       <option value="" disabled>
         {label}
