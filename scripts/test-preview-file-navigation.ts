@@ -25,9 +25,54 @@ const css = [...assets.keys()].find((name) => name.endsWith(".css"))!;
 const root = await mkdtemp(join(tmpdir(), "r3-file-navigation-"));
 const storage = await openArtifactStorage({ databasePath: join(root, "store.sqlite") });
 const actor = { role: "human" as const, sessionId: null };
-const artifact = storage.artifacts.create({ kind: "files", actor, title: "File navigation" });
 const paragraphs = (count: number) =>
   Array.from({ length: count }, (_, index) => `Paragraph ${index}\n\n`).join("");
+const outlineArtifact = storage.artifacts.create({ kind: "files", actor, title: "Outline" });
+const markdown = (path: string, text: string) => ({
+  path,
+  mediaType: "text/markdown",
+  base64: Buffer.from(text).toString("base64"),
+});
+// o.md skips levels and repeats titles; p.md reuses a title to prove files are
+// independent; plain.md and notes.txt have nothing to outline.
+const outlineHeadings = [
+  "Guide",
+  "Deep skip",
+  "Middle",
+  "Deeper still",
+  "Repeat",
+  "Repeat",
+  "Café",
+  "日本語",
+];
+const fileAHeadings = ["Alpha", "Repeat", "Omega"];
+await storage.artifacts.publish(outlineArtifact.id, {
+  actor,
+  expectedSeq: 0,
+  publicationKey: "outline",
+  content: {
+    kind: "files",
+    files: [
+      markdown(
+        "o.md",
+        `# Guide\n\n${paragraphs(20)}### Deep skip\n\n${paragraphs(20)}## Middle\n\n${paragraphs(20)}` +
+          `#### Deeper still\n\n${paragraphs(20)}## Repeat\n\n${paragraphs(20)}## Repeat\n\n${paragraphs(20)}` +
+          `## Café\n\n${paragraphs(20)}## 日本語\n\n${paragraphs(40)}`,
+      ),
+      markdown(
+        "p.md",
+        `# Alpha\n\n${paragraphs(20)}## Repeat\n\n${paragraphs(20)}## Omega\n\n${paragraphs(40)}`,
+      ),
+      markdown("plain.md", `Just prose.\n\n\`\`\`\n# Not a heading\n\`\`\`\n\n${paragraphs(5)}`),
+      {
+        path: "notes.txt",
+        mediaType: "text/plain",
+        base64: Buffer.from("# Not markdown\n\n## Still not").toString("base64"),
+      },
+    ],
+  },
+});
+const artifact = storage.artifacts.create({ kind: "files", actor, title: "File navigation" });
 await storage.artifacts.publish(artifact.id, {
   actor,
   expectedSeq: 0,
@@ -374,6 +419,262 @@ try {
     await browser.send("Target.closeTarget", { targetId });
     await browser.send("Target.disposeBrowserContext", { browserContextId });
   }
+  for (const width of [1400, 390]) {
+    const { browserContextId } = await browser.send("Target.createBrowserContext");
+    const { targetId } = await browser.send("Target.createTarget", {
+      url: "about:blank",
+      browserContextId,
+    });
+    const page: Page = await browser.attach(targetId);
+    await page.command("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: width < 768,
+    });
+    await page.command("Page.navigate", {
+      url: `http://localhost:${app.port}/?artifact=${outlineArtifact.id}`,
+    });
+    const where = `at ${width}px`;
+    const documentOf = async (path: string): Promise<DocumentFrame | null> => {
+      for (const context of page.contexts.values()) {
+        if (!context.auxData?.isDefault) continue;
+        try {
+          const frame = page.inContext(context.id);
+          if (
+            await frame.evaluate(
+              `location.pathname.endsWith(${JSON.stringify(`/${path}`)}) && !!document.querySelector('main')`,
+            )
+          )
+            return { ...frame, contextId: context.id };
+        } catch {
+          /* A replaced document has no context to read. */
+        }
+      }
+      return null;
+    };
+    const card = (path: string) => `document.querySelector('[data-file="${path}"]')`;
+    const outline = (path: string) =>
+      `${card(path)}?.querySelector('[data-file-header] select[aria-label="Outline"]')`;
+    const labels = (path: string) =>
+      page.evaluate<string[] | null>(`(() => {
+        const select = ${outline(path)};
+        return select ? [...select.options].map((option) => option.textContent ?? '') : null;
+      })()`);
+    const selected = (path: string) =>
+      page.evaluate<string | null>(`(() => {
+        const select = ${outline(path)};
+        return select ? select.options[select.selectedIndex]?.textContent ?? null : null;
+      })()`);
+    const indentOf = (label: string) => label.match(/^[^\p{L}\p{N}]*/u)![0].length;
+    const text = (label: string) => label.replace(/^[^\p{L}\p{N}]*/u, "");
+    const paneTo = (value: number) =>
+      page.evaluate(`document.querySelector('[data-artifact-content]').scrollTop = ${value}`);
+    const ready = (path: string) =>
+      page.evaluate<boolean>(
+        `(() => { const frame = ${card(path)}?.querySelector('iframe'); return frame?.getAttribute('aria-hidden') === 'false'; })()`,
+      );
+    const landed = async (path: string, index: number) => {
+      try {
+        const frame = await documentOf(path);
+        if (!frame) return false;
+        const heading = await frame.evaluate<{
+          top: number;
+          id: string;
+          hash: string;
+        } | null>(`(() => {
+          const h = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')][${index}];
+          if (!h) return null;
+          return { top: h.getBoundingClientRect().top, id: h.id, hash: decodeURIComponent(location.hash.slice(1)) };
+        })()`);
+        if (!heading?.id) return false;
+        return await page.evaluate<boolean>(`(() => {
+          const card = ${card(path)};
+          const frame = card.querySelector('iframe');
+          const header = card.querySelector('[data-file-header]');
+          const pane = document.querySelector('[data-artifact-content]');
+          const toolbar = [...pane.querySelectorAll('*')].find((element) => {
+            const style = getComputedStyle(element);
+            return style.position === 'sticky' && style.top === '0px';
+          });
+          if (${index} === 0)
+            return Math.abs(card.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom + 1) <= 2;
+          return Math.abs(frame.getBoundingClientRect().top + ${heading.top} - header.getBoundingClientRect().bottom - 8) <= 2;
+        })()`);
+      } catch {
+        return false;
+      }
+    };
+    // Choosing an option is what a pointer or assistive technology reports: the
+    // select's value changes and it announces `change`.
+    const choose = (path: string, index: number) =>
+      page.evaluate(`(() => {
+        const select = ${outline(path)};
+        select.selectedIndex = ${index};
+        select.dispatchEvent(new Event('input', { bubbles: true }));
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    const key = async (name: string, code: string, vk: number) => {
+      for (const type of ["rawKeyDown", "keyUp"])
+        await page.command("Input.dispatchKeyEvent", {
+          type,
+          key: name,
+          code,
+          windowsVirtualKeyCode: vk,
+        });
+    };
+
+    await eventually(() => ready("o.md"), `o.md rendered ${where}`);
+    assert.equal(
+      await (await eventually(() => documentOf("o.md"), `o.md document ${where}`)).evaluate(
+        "document.querySelector('h1').textContent",
+      ),
+      "Guide",
+    );
+    const first = await eventually(
+      async () => (await labels("o.md")) ?? null,
+      `o.md outline ${where}`,
+    );
+    assert.equal(text(first[0]), "Outline", `the first option is the prompt ${where}`);
+    assert.equal(await selected("o.md"), first[0], `the outline starts on its prompt ${where}`);
+    assert.deepEqual(
+      first.slice(1).map(text),
+      outlineHeadings,
+      `headings appear in document order with repeated and encoded titles ${where}`,
+    );
+    const indents = first.slice(1).map(indentOf);
+    // Guide(h1) Deep skip(h3) Middle(h2) Deeper still(h4) Repeat(h2) Repeat(h2) Café(h2) 日本語(h2)
+    assert(indents[1] > indents[0], `a nested heading is indented under its parent ${where}`);
+    assert(indents[2] > indents[0], `a skipped level is still nested under h1 ${where}`);
+    assert(indents[3] > indents[2], `a heading nested under h2 is indented further ${where}`);
+    for (const index of [4, 5, 6, 7])
+      assert.equal(indents[index], indents[2], `sibling h2 headings share an indent ${where}`);
+    const fit = await page.evaluate<boolean>(`(() => {
+      const select = ${outline("o.md")};
+      const header = select.closest('[data-file-header]').getBoundingClientRect();
+      const box = select.getBoundingClientRect();
+      return box.width > 0 && box.left >= header.left && box.right <= header.right + 1 && box.right <= innerWidth;
+    })()`);
+    assert(fit, `the outline fits the sticky file header ${where}`);
+    const heights = await page.evaluate<number[]>(`(() => {
+      const select = ${outline("o.md")};
+      const toggle = select.closest('[data-file-header]').querySelector('button[title="Source"]');
+      return [select, toggle].map(el => el.getBoundingClientRect().height);
+    })()`);
+    assert.equal(
+      heights[0],
+      heights[1],
+      `Outline matches the representation toggle height ${where}`,
+    );
+    assert(
+      await page.evaluate<boolean>(
+        `getComputedStyle(${outline("o.md")}.closest('[data-file-header]')).position === 'sticky'`,
+      ),
+      `the outline lives in the sticky header ${where}`,
+    );
+
+    // Every heading is reachable, including the second Repeat and the encoded ones.
+    for (let index = 0; index < outlineHeadings.length; index++) {
+      await paneTo(index === 0 ? 99999 : 0);
+      await choose("o.md", index + 1);
+      await eventually(
+        () => landed("o.md", index),
+        `outline jump to ${outlineHeadings[index]} #${index} ${where}`,
+      );
+      assert.equal(
+        await selected("o.md"),
+        first[0],
+        `the outline returns to its prompt after a jump ${where}`,
+      );
+    }
+    // Selecting the same heading twice scrolls both times.
+    for (const index of [5, 5, 6, 6]) {
+      await paneTo(0);
+      await choose("o.md", index + 1);
+      await eventually(() => landed("o.md", index), `repeat selection of #${index} ${where}`);
+      await Bun.sleep(100);
+    }
+
+    // Each file's outline lists only its own headings and moves only its own file.
+    await page.evaluate(`${card("p.md")}.scrollIntoView()`);
+    await eventually(() => ready("p.md"), `p.md rendered ${where}`);
+    const second = await eventually(
+      async () => (await labels("p.md")) ?? null,
+      `p.md outline ${where}`,
+    );
+    assert.deepEqual(
+      second.slice(1).map(text),
+      fileAHeadings,
+      `p.md lists its own headings ${where}`,
+    );
+    assert.deepEqual(await labels("o.md"), first, `o.md still lists its own headings ${where}`);
+    const oHash = await (await documentOf("o.md"))!.evaluate<string>("location.hash");
+    await choose("p.md", 2);
+    await eventually(() => landed("p.md", 1), `p.md Repeat ${where}`);
+    assert.equal(
+      await (await documentOf("o.md"))!.evaluate("location.hash"),
+      oHash,
+      `choosing in p.md leaves o.md's position alone ${where}`,
+    );
+    assert.equal(await selected("o.md"), first[0], `o.md's outline is not driven by p.md ${where}`);
+    assert.equal(await selected("p.md"), second[0], `p.md returns to its prompt ${where}`);
+
+    // Documents with nothing to outline never grow the control.
+    await page.evaluate(`${card("plain.md")}.scrollIntoView()`);
+    await eventually(() => ready("plain.md"), `plain.md rendered ${where}`);
+    await page.evaluate(`${card("notes.txt")}.scrollIntoView()`);
+    await eventually(
+      () => page.evaluate<boolean>(`!!${card("notes.txt")}?.textContent?.includes('Not markdown')`),
+      `notes.txt shown ${where}`,
+    );
+    await Bun.sleep(500);
+    for (const path of ["plain.md", "notes.txt"])
+      assert.equal(await labels(path), null, `${path} has no outline ${where}`);
+
+    // The source representation of a Markdown file has no outline; rendered brings it back.
+    const toggle = (title: string) =>
+      page.evaluate(
+        `${card("o.md")}.querySelector('[data-file-header] button[title="${title}"]').click()`,
+      );
+    await toggle("Source");
+    await eventually(
+      async () => (await labels("o.md")) === null,
+      `source Markdown has no outline ${where}`,
+    );
+    await toggle("Rendered");
+    await eventually(
+      async () => (await labels("o.md")) !== null,
+      `rendered Markdown restores the outline ${where}`,
+    );
+
+    // Keyboard: the outline is in the tab order and a key choice jumps.
+    await paneTo(0);
+    await page.evaluate(`${card("o.md")}.querySelector('[data-file-header] button').focus()`);
+    const onOutline = () => page.evaluate<boolean>(`document.activeElement === ${outline("o.md")}`);
+    for (let tabs = 0; tabs < 8 && !(await onOutline()); tabs++) await key("Tab", "Tab", 9);
+    assert(await onOutline(), `Tab reaches the outline from the file's fold control ${where}`);
+    // A closed select on macOS opens its popup for arrows, so choose by type-ahead, which
+    // every platform applies without a popup. The select returns to its prompt afterwards.
+    await paneTo(99999);
+    for (const type of ["keyDown", "keyUp"])
+      await page.command("Input.dispatchKeyEvent", {
+        type,
+        key: "G",
+        code: "KeyG",
+        text: "G",
+        windowsVirtualKeyCode: 71,
+      });
+    await eventually(
+      () => landed("o.md", 0),
+      `keyboard choice jumps to the first heading ${where}`,
+    );
+
+    await browser.send("Target.closeTarget", { targetId });
+    await browser.send("Target.disposeBrowserContext", { browserContextId });
+  }
+  console.log(
+    "File outline: per-file Markdown headings, indentation, repeated and encoded targets, repeat selection, isolation, source/headingless absence, and keyboard passed at desktop/mobile.",
+  );
   console.log(
     "File preview links: desktop/mobile heading handoff, cold/folded targets, query reset, native local anchors, source preservation, and replacement recovery passed.",
   );

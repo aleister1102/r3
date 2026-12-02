@@ -46,6 +46,7 @@ import { ArtifactPreviewCompatibilityConsent } from "./ArtifactPreviewCompatibil
 import { ArtifactPreviewLinkConfirm } from "./ArtifactPreviewLinkConfirm.tsx";
 import { ArtifactPreviewNetworkControl } from "./ArtifactPreviewNetworkControl.tsx";
 import { ArtifactPreviewSecuritySource } from "./ArtifactPreviewSecurity.tsx";
+import { MarkdownOutline } from "./MarkdownOutline.tsx";
 import { Notification } from "./Notifications.tsx";
 import { PassiveMarkdown } from "./PassiveMarkdown.tsx";
 import { PreviewScreenshot } from "./PreviewScreenshot.tsx";
@@ -270,6 +271,7 @@ function PreviewSession(
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
+  const [outlinePort, setOutlinePort] = useState<MessagePort | null>(null);
   const [documentHeight, setDocumentHeight] = useState<{ path: string; height: number } | null>(
     null,
   );
@@ -554,6 +556,7 @@ function PreviewSession(
       assetReads = reads;
       const port = event.ports[0];
       connection.current = port;
+      setOutlinePort(port);
       fittedPath.current = null;
       setDocumentHeight(null);
       const path = message.path;
@@ -1071,6 +1074,16 @@ function PreviewSession(
           }
         />
       )}
+      {ready &&
+        !error &&
+        renderedHash &&
+        context &&
+        outlinePort &&
+        props.outlineContainer &&
+        createPortal(
+          <MarkdownOutline port={outlinePort} contextId={context.id} path={props.path} />,
+          props.outlineContainer,
+        )}
       {pendingLink && (
         <ArtifactPreviewLinkConfirm
           href={pendingLink}

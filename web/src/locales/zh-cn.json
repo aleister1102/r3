@@ -912,6 +912,9 @@
     "rendered": "渲染视图",
     "source": "源码"
   },
+  "markdownOutline": {
+    "label": "大纲"
+  },
   "handoff": {
     "send": "发送给智能体"
   },

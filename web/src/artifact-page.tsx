@@ -120,6 +120,7 @@ export interface ArtifactRenderedPaneProps {
   onComposerKey?: (action: "focus" | "escape") => void;
   onToggleCommenting?: () => void;
   captureContainer?: HTMLElement | null;
+  outlineContainer?: HTMLElement | null;
   noteHasText?: boolean;
   composerVisible?: boolean;
   onDocument: (path: string, route?: string) => void;
@@ -1252,11 +1253,12 @@ function Workspace({
                                 onPickLines={(side, start, end, quote) =>
                                   pickLines(file.path, side, start, end, quote)
                                 }
-                                preview={() =>
+                                preview={(outlineContainer) =>
                                   renderPreview({
                                     detail,
                                     version,
                                     path: file.path,
+                                    outlineContainer,
                                     commenting:
                                       detail.state === "active" && !comparison.active && commenting,
                                     active: !comparison.active,
